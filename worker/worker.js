@@ -188,11 +188,19 @@ async function sessionRoute(request, url, env, H, path) {
     if (await cnt('SELECT COUNT(*) AS n FROM login_log WHERE name = ? AND ts > ? AND ok = 0', name, t - 900) >= 10)
       return reply({ ok: false, error: 'ಹೆಚ್ಚು ತಪ್ಪು ಪ್ರಯತ್ನಗಳು. 15 ನಿಮಿಷ ಕಾಯಿರಿ', code: 'locked' }, 429, H);
     const got = await getData(env, id);
-    let rec = null;
-    if (got) { try { const parsed = JSON.parse(got.text); rec = (parsed.users && parsed.users[name]) || null; } catch (e) {} }
-    const okPass = !!(rec && typeof rec.password === 'string' && rec.password === pass);
+    let parsed = null, rec = null;
+    if (got) { try { parsed = JSON.parse(got.text); rec = (parsed.users && parsed.users[name]) || null; } catch (e) {} }
+    // ಈ ಬಳಕೆದಾರರಿಗೆ D1ನಲ್ಲಿ ಇನ್ನೂ ಯಾವುದೇ ದಾಖಲೆ ಇಲ್ಲದಿದ್ದರೆ (ಹೊಸ ಸಿಬ್ಬಂದಿ / ಇನ್ನೂ ಸಿಂಕ್ ಆಗಿಲ್ಲ) ಡೀಫಾಲ್ಟ್ 1234 ಅನ್ನು ಒಪ್ಪಿಕೊಂಡು ಈಗಲೇ ದಾಖಲೆ ಸೃಷ್ಟಿಸಿ
+    let okPass = !!(rec && typeof rec.password === 'string' && rec.password === pass);
+    if (!rec && pass === '1234' && parsed) {
+      if (!parsed.users) parsed.users = {};
+      parsed.users[name] = { password: '1234', mustChange: true };
+      await putData(env, id, JSON.stringify(parsed), new Date().toISOString());
+      okPass = true;
+    }
     await env.DB.prepare('INSERT INTO login_log (day, name, ip, ts, ok) VALUES (?, ?, ?, ?, ?)').bind(day, name, ip, t, okPass ? 1 : 0).run();
     if (!okPass) return reply({ ok: false, error: 'ಪಾಸ್‌ವರ್ಡ್ ತಪ್ಪಾಗಿದೆ', code: 'bad_password' }, 401, H);
+    rec = (parsed && parsed.users && parsed.users[name]) || rec || {};
     const session = await signToken(env, { n: name, exp: t + SESSION_TTL });
     return reply({ ok: true, session, mustChange: !!rec.mustChange }, 200, H);
   }
@@ -213,6 +221,26 @@ async function sessionRoute(request, url, env, H, path) {
     const rec = parsed.users[name] || {};
     if (rec.password !== oldP) return reply({ ok: false, error: 'ಹಳೆಯ ಪಾಸ್‌ವರ್ಡ್ ತಪ್ಪಾಗಿದೆ', code: 'bad_old' }, 401, H);
     parsed.users[name] = Object.assign({}, rec, { password: newP, mustChange: false });
+    const updatedAt = new Date().toISOString();
+    await putData(env, id, JSON.stringify(parsed), updatedAt);
+    return reply({ ok: true, updated_at: updatedAt }, 200, H);
+  }
+
+  // ---------- FDA/ಪ್ರಾಂಶುಪಾಲರು ಬೇರೊಬ್ಬರ ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸುವುದು (ನೇರವಾಗಿ D1ಗೆ ಬರೆಯುತ್ತದೆ — ಸಾಮಾನ್ಯ sync ಮೇಲೆ ಅವಲಂಬಿಸಿಲ್ಲ) ----------
+  if (path === '/api/session/admin-reset-password') {
+    const h = request.headers.get('Authorization') || '';
+    const tok = h.startsWith('Bearer ') ? h.slice(7) : '';
+    const s = await readToken(env, tok);
+    if (!s || !s.n) return reply({ ok: false, error: 'ಸೆಷನ್ ಮುಗಿದಿದೆ. ಮತ್ತೆ ಲಾಗಿನ್ ಆಗಿ', code: 'no_session' }, 401, H);
+    const targetName = String(b.targetName || '').slice(0, 120);
+    const newP = String(b.newPassword || '');
+    if (!targetName || !newP) return reply({ ok: false, error: 'ಹೆಸರು/ಪಾಸ್‌ವರ್ಡ್ ಅಗತ್ಯ', code: 'bad_request' }, 400, H);
+    const got = await getData(env, id);
+    if (!got) return reply({ ok: false, error: 'not found' }, 404, H);
+    let parsed; try { parsed = JSON.parse(got.text); } catch (e) { return reply({ ok: false, error: 'data error' }, 500, H); }
+    if (!parsed.users) parsed.users = {};
+    const rec = parsed.users[targetName] || {};
+    parsed.users[targetName] = Object.assign({}, rec, { password: newP, mustChange: true, resetBy: s.n, resetAt: new Date().toISOString() });
     const updatedAt = new Date().toISOString();
     await putData(env, id, JSON.stringify(parsed), updatedAt);
     return reply({ ok: true, updated_at: updatedAt }, 200, H);

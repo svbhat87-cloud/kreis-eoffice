@@ -1150,15 +1150,24 @@ function pwCanReset(st){
   if(CURRENT_USER.role==='principal') return st.role==='fda';
   return false;
 }
-function pwDoReset(hrmsId){
+async function pwDoReset(hrmsId){
   const st=staffByHrms(hrmsId); if(!st||!pwCanReset(st)){ showToast('⚠ ಈ ಬಳಕೆದಾರರ ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಲು ಅನುಮತಿ ಇಲ್ಲ'); return; }
   if(!confirm(st.name+' ಅವರ ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಿ ತಾತ್ಕಾಲಿಕ ಪಾಸ್‌ವರ್ಡ್ ರಚಿಸುವುದೇ?')) return;
   const temp=pwGenTemp();
+  showToast('⏳ ಸರ್ವರ್‌ಗೆ ಉಳಿಸಲಾಗುತ್ತಿದೆ...',4000);
+  // ಇದು ನೇರವಾಗಿ ಸರ್ವರ್ (D1) ಗೆ ಬರೆಯುತ್ತದೆ — ಸಾಮಾನ್ಯ cloud-sync ಮೇಲೆ ಅವಲಂಬಿಸಿಲ್ಲ,
+  // ಆದ್ದರಿಂದ ಸಿಂಕ್ ವಿಫಲವಾದರೂ ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ಖಚಿತವಾಗಿ ಲಾಗಿನ್‌ಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ.
+  const res=await cfSessionCall('/api/session/admin-reset-password',{id:SB_ID,targetName:st.name,newPassword:temp});
+  if(!res || !res.ok){
+    showToast('❌ ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಲು ಆಗಲಿಲ್ಲ — ('+(res&&(res.error||res.code)||'network error')+'). ಇಂಟರ್ನೆಟ್ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',8000);
+    return;
+  }
   if(!DB.users) DB.users={};
   DB.users[st.name]={password:temp,mustChange:true,resetBy:CURRENT_USER.name,resetAt:todayStr()};
   (DB.pwRequests||[]).forEach(r=>{ if(r.hrmsId===st.hrmsId&&r.status==='Pending'){ r.status='Done'; r.doneBy=CURRENT_USER.name; r.doneAt=todayStr(); } });
   logAudit('Password Reset','User',st.hrmsId,st.name+' — reset by '+CURRENT_USER.name);
   saveDB(); PW_LAST={name:st.name,hrms:st.hrmsId,temp};
+  showToast('✅ ಸರ್ವರ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ — ಈ ಪಾಸ್‌ವರ್ಡ್ ಈಗಲೇ ಕೆಲಸ ಮಾಡುತ್ತದೆ');
   renderPwReset();
 }
 function renderPwReset(){
