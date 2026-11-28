@@ -467,7 +467,9 @@ export default {
             const given = url.searchParams.get('updated_at');
             if (given && /^\d{4}-\d{2}-\d{2}T/.test(given)) updatedAt = given;
           } else {
-            if (!(await isAuthed(request, url, env))) return reply({ error: 'login required' }, 401, H);
+            // ಅನಾಮಧೇಯ ಸಂದರ್ಶಕ-ಎಣಿಕೆ (visitor counter) ದಾಖಲೆಗಳು ಮಾತ್ರ ಲಾಗಿನ್ ಇಲ್ಲದೆಯೂ ಬರೆಯಬಹುದು — ಇವು ಹಾನಿಕರವಲ್ಲದ, ಸಣ್ಣ ಎಣಿಕೆ ಮಾತ್ರ. ಉಳಿದೆಲ್ಲಾ id ಗಳಿಗೆ ಲಾಗಿನ್ ಅಗತ್ಯ.
+            const isVisitorCounter = /_v[ud]_/.test(id);
+            if (!isVisitorCounter && !(await isAuthed(request, url, env))) return reply({ error: 'login required' }, 401, H);
           }
           const text = await request.text();
           if (text.length > MAX_CHARS) return reply({ error: 'value too large' }, 413, H);
