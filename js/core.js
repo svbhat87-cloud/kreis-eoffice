@@ -2391,6 +2391,20 @@ function approveLeave(id){
 
   saveDB();
 
+  // CL ಅಪ್ರೂವಲ್ ಆದ ತಕ್ಷಣ ಸಿಬ್ಬಂದಿಗೆ WhatsApp ಸಂದೇಶ (mdrs_approval template) — ಕೆಳಗಿನ print/notify ಹಂತಗಳಲ್ಲಿ ಏನಾದರೂ ದೋಷ ಬಂದರೂ ಈ ಕಳುಹಿಸುವಿಕೆ ತಪ್ಪಿಹೋಗದಂತೆ ಮೊದಲೇ ಇಟ್ಟಿದ್ದೇವೆ; ಇದು ವಿಫಲವಾದರೂ ಅಪ್ರೂವಲ್‌ಗೆ ತೊಂದರೆ ಇಲ್ಲ
+  try{
+    if(l.leaveType==='CL (Casual Leave)'){
+      const st=staffByHrms(l.hrmsId);
+      if(st && st.mobile && /^[6-9]\d{9}$/.test(st.mobile)){
+        cfSessionCall('/api/whatsapp/notify-approval',{mobile:st.mobile, name:l.staffName, date:fmtDate(l.fromDate)})
+          .then(r=>{ if(!r||!r.ok) showToast('⚠ WhatsApp ಸಂದೇಶ ಕಳುಹಿಸಲು ಆಗಲಿಲ್ಲ: '+((r&&(r.error||r.code))||'network'),8000); })
+          .catch(e=>showToast('⚠ WhatsApp ಸಂದೇಶ ಕಳುಹಿಸಲು ಆಗಲಿಲ್ಲ: '+(e&&e.message||e),8000));
+      } else {
+        showToast('⚠ '+l.staffName+' ಅವರ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಸಿಸ್ಟಂನಲ್ಲಿ ಸರಿಯಾಗಿ ಇಲ್ಲದ ಕಾರಣ WhatsApp ಸಂದೇಶ ಹೋಗಿಲ್ಲ',8000);
+      }
+    }
+  }catch(e){ console.warn('CL WhatsApp trigger failed:',e); }
+
   // Notify staff — their approved letter appears in leavemgmt
   pushNotification(l.staffName,
     '✅ ರಜೆ ಮಂಜೂರು: '+l.leaveType+' | '+fmtDate(l.fromDate)+' → '+fmtDate(l.toDate)+
@@ -2408,15 +2422,7 @@ function approveLeave(id){
 
   showToast('✅ ರಜೆ ಮಂಜೂರು — '+l.staffName+' | Copy: FDA + Principal ಕಡತ ('+lfNo+')');
   navigate('leaveapprove');
-  printLeaveLetterById(id); // show the approved letter right away with ⬇ PDF Download
-
-  // CL ಅಪ್ರೂವಲ್ ಆದ ತಕ್ಷಣ ಸಿಬ್ಬಂದಿಗೆ WhatsApp ಸಂದೇಶ (mdrs_approval template) — ವಿಫಲವಾದರೂ ಅಪ್ರೂವಲ್‌ಗೆ ತೊಂದರೆ ಇಲ್ಲ
-  if(l.leaveType==='CL (Casual Leave)'){
-    const st=staffByHrms(l.hrmsId);
-    if(st && st.mobile && /^[6-9]\d{9}$/.test(st.mobile)){
-      cfSessionCall('/api/whatsapp/notify-approval',{mobile:st.mobile, name:l.staffName, date:fmtDate(l.fromDate)}).catch(()=>{});
-    }
-  }
+  try{ printLeaveLetterById(id); }catch(e){ console.warn('print preview failed:',e); } // show the approved letter right away with ⬇ PDF Download
 }
 
 function rejectLeave(id){
