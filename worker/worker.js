@@ -471,10 +471,32 @@ export default {
             const isVisitorCounter = /_v[ud]_/.test(id);
             if (!isVisitorCounter && !(await isAuthed(request, url, env))) return reply({ error: 'login required' }, 401, H);
           }
-          const text = await request.text();
+          let text = await request.text();
           if (text.length > MAX_CHARS) return reply({ error: 'value too large' }, 413, H);
           const first = text.trimStart()[0];
           if (first !== '{' && first !== '[') return reply({ error: 'body must be JSON' }, 400, H);
+          // ಪಾಸ್‌ವರ್ಡ್ ಸುರಕ್ಷತೆ: ಈ ಸಾಮಾನ್ಯ full-DB sync ಮೂಲಕ ಯಾವುದೇ ಬಳಕೆದಾರರ ಪಾಸ್‌ವರ್ಡ್ ಎಂದಿಗೂ ಬದಲಾಗಬಾರದು/ಅಳಿಸಬಾರದು —
+          // ಅದು ಕೇವಲ /api/session/change-password ಮತ್ತು /api/session/admin-reset-password ಮೂಲಕ ಮಾತ್ರ ಆಗಬೇಕು.
+          // ಇಲ್ಲಿ ಹಳೆಯ (ಈಗಾಗಲೇ D1ನಲ್ಲಿ ಇರುವ) ನಿಜವಾದ ಪಾಸ್‌ವರ್ಡ್ ಅನ್ನೇ ಯಾವಾಗಲೂ ಉಳಿಸಿಕೊಳ್ಳುತ್ತೇವೆ, ಕ್ಲೈಂಟ್ ಏನು ಕಳುಹಿಸಿದರೂ ಸರಿ.
+          if (path === '/api/put' && id === 'mdrs_bc265') {
+            try {
+              const incoming = JSON.parse(text);
+              if (incoming && incoming.users && typeof incoming.users === 'object') {
+                const old = await getData(env, id);
+                let oldUsers = null;
+                if (old) { try { const op = JSON.parse(old.text); oldUsers = op && op.users; } catch (e) {} }
+                if (oldUsers) {
+                  Object.keys(incoming.users).forEach(name => {
+                    const oldRec = oldUsers[name];
+                    if (oldRec && typeof oldRec.password === 'string' && oldRec.password) {
+                      incoming.users[name] = Object.assign({}, incoming.users[name], { password: oldRec.password });
+                    }
+                  });
+                  text = JSON.stringify(incoming);
+                }
+              }
+            } catch (e) { /* if the blob isn't parseable JSON here, fall through and let the normal flow handle/reject it */ }
+          }
           await putData(env, id, text, updatedAt);
           return reply({ ok: true, id, updated_at: updatedAt, chars: text.length }, 200, H);
         }

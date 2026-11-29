@@ -1193,7 +1193,7 @@ function renderPwReset(){
       <div style="margin-bottom:8px;"><input id="pw_q" value="${esc(q)}" placeholder="ಹೆಸರು ಅಥವಾ HRMS ID ಹುಡುಕಿ" onchange="renderPwReset()" style="max-width:320px;"></div>
       <div class="table-wrap"><table><thead><tr><th>ಹೆಸರು</th><th>HRMS ID</th><th>ಹುದ್ದೆ</th><th>ಸ್ಥಿತಿ</th><th>Action</th></tr></thead><tbody>
         ${list.map(st=>{ const u=(DB.users||{})[st.name]||{}; return `<tr><td><b>${esc(st.name)}</b></td><td>${esc(st.hrmsId)}</td><td style="font-size:11.5px;white-space:normal;">${esc(st.desig||'')}</td>
-          <td>${u.mustChange?`<span class="badge badge-warn">ತಾತ್ಕಾಲಿಕ ಪಾಸ್‌ವರ್ಡ್ — ಬದಲಾಗಿಲ್ಲ</span>`:(u.password==='1234'?'<span class="badge badge-draft">ಡೀಫಾಲ್ಟ್ ಪಾಸ್‌ವರ್ಡ್</span>':'<span class="badge badge-ok">ಸ್ವಂತ ಪಾಸ್‌ವರ್ಡ್</span>')}</td>
+          <td>${u.mustChange?`<span class="badge badge-warn">ತಾತ್ಕಾಲಿಕ ಪಾಸ್‌ವರ್ಡ್ — ಬದಲಾಗಿಲ್ಲ</span>`:(u.customPw?'<span class="badge badge-ok">ಸ್ವಂತ ಪಾಸ್‌ವರ್ಡ್</span>':(u.password==='1234'?'<span class="badge badge-draft">ಡೀಫಾಲ್ಟ್ ಪಾಸ್‌ವರ್ಡ್</span>':'<span class="badge badge-ok">ಸ್ವಂತ ಪಾಸ್‌ವರ್ಡ್</span>'))}</td>
           <td class="actions-cell">${pwCanReset(st)?`<button class="btn btn-sm btn-outline" onclick="pwDoReset('${esc(st.hrmsId)}')">🔑 ಮರುಹೊಂದಿಸಿ</button>`:''}</td></tr>`; }).join('')||'<tr class="empty-row"><td colspan="5">ಯಾರೂ ಕಂಡುಬಂದಿಲ್ಲ.</td></tr>'}
       </tbody></table></div></div>
     ${done.length?`<div class="panel"><h3>✅ ಇತ್ತೀಚಿನ ಮರುಹೊಂದಿಕೆಗಳು</h3><div class="small-muted">${done.map(r=>esc(r.name)+' — '+fmtDate(r.doneAt||r.at)+' ('+esc(r.doneBy||'')+')').join(' · ')}</div></div>`:''}`;
@@ -1222,7 +1222,12 @@ async function submitPwChange(){
     return;
   }
   if(!DB.users) DB.users={};
-  DB.users[CURRENT_USER.name]=Object.assign({},DB.users[CURRENT_USER.name],{password:(newP==='1234'?'1234':'********'),mustChange:false});
+  // ಗಮನಿಸಿ: ಇಲ್ಲಿ ನಿಜವಾದ ಪಾಸ್‌ವರ್ಡ್ ಅನ್ನು local DB ಗೆ ಬರೆಯುವುದಿಲ್ಲ — ಅದನ್ನು ಮೇಲಿನ change-password ಕರೆ ಈಗಾಗಲೇ ಸರ್ವರ್ (D1) ಗೆ ನೇರವಾಗಿ ಬರೆದಿದೆ.
+  // ಮೊದಲು ಇಲ್ಲಿ "********" ಎಂಬ ನಕಲಿ ಮೌಲ್ಯವನ್ನು ಬರೆದು ನಂತರ ಸಾಮಾನ್ಯ cloud-sync ಮೂಲಕ ಅದೇ "********" ಸರ್ವರ್‌ಗೆ ಮರಳಿ ಹೋಗಿ,
+  // ಸರಿಯಾದ ಪಾಸ್‌ವರ್ಡ್ ಅನ್ನು ಅಳಿಸಿಹಾಕುತ್ತಿತ್ತು (ಇದೇ ಪಾಸ್‌ವರ್ಡ್ ಲಾಗಿನ್ ವಿಫಲವಾಗುತ್ತಿದ್ದ ನಿಜವಾದ ಕಾರಣ). ಈಗ customPw ಫ್ಲ್ಯಾಗ್ ಮಾತ್ರ ಇಡುತ್ತೇವೆ (ಬ್ಯಾಡ್ಜ್ ತೋರಿಸಲು), password ಫೀಲ್ಡ್ ಅನ್ನು ಮುಟ್ಟುವುದಿಲ್ಲ.
+  DB.users[CURRENT_USER.name]=Object.assign({},DB.users[CURRENT_USER.name],{mustChange:false,customPw:true});
+  delete DB.users[CURRENT_USER.name].password;
+  saveDB();
   closePwModal();
   showToast('✅ ಪಾಸ್‌ವರ್ಡ್ ಯಶಸ್ವಿಯಾಗಿ ಬದಲಾಗಿದೆ — ಈಗಲೇ ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ಮೂಲಕ Login ಆಗಬಹುದು');
 }
