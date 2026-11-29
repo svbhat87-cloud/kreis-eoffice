@@ -422,6 +422,9 @@ function migrateDB(){
   if(!DB.staffInward) DB.staffInward=[];
   if(!DB.alumni) DB.alumni=[];
   STAFF.forEach(s=>{ if(!DB.users[s.name]) DB.users[s.name]={password:'1234'}; });
+  // ಸಿಬ್ಬಂದಿ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ — FDA ಅಪ್‌ಡೇಟ್ ಮಾಡಿದ್ದನ್ನು (DB.staffMobiles, ಕ್ಲೌಡ್ ಮೂಲಕ ಸಿಂಕ್ ಆಗುತ್ತದೆ) ಕೋಡ್‌ನಲ್ಲಿರುವ ಡೀಫಾಲ್ಟ್ STAFF ಪಟ್ಟಿಯ ಮೇಲೆ ಅನ್ವಯಿಸಿ
+  if(!DB.staffMobiles) DB.staffMobiles={};
+  STAFF.forEach(s=>{ const ov=DB.staffMobiles[s.hrmsId]; if(ov && ov.mobile) s.mobile=ov.mobile; });
 }
 
 function loadDB(){

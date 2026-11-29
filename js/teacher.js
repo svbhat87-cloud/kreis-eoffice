@@ -129,9 +129,24 @@ function submitProfile(){
 function renderStaffDetails(){
   document.getElementById('content').innerHTML=`
     <div class="page-head"><h2>ಸಿಬ್ಬಂದಿ ವಿವರಗಳು (Staff Details)</h2><div class="desc">ಶಿಕ್ಷಕರು ಸಲ್ಲಿಸಿದ ವೈಯಕ್ತಿಕ ಪ್ರೊಫೈಲ್‌ಗಳ ಸ್ಥಿತಿ</div></div>
-    <div class="panel"><div class="table-wrap"><table><thead><tr><th>HRMS ID</th><th>ಹೆಸರು</th><th>ಹುದ್ದೆ</th><th>ಸ್ಥಿತಿ</th><th>ಸಲ್ಲಿಸಿದ ದಿನಾಂಕ</th><th>Action</th></tr></thead>
-    <tbody>${STAFF.map(s=>{ const p=DB.profiles[s.name]; return `<tr><td>${esc(s.hrmsId)}</td><td>${esc(s.name)}</td><td>${esc(s.desig)}</td><td><span class="badge ${p&&p.status==='Submitted'?'badge-ok':'badge-draft'}">${p&&p.status==='Submitted'?'Submitted':'Pending'}</span></td><td>${p?fmtDate(p.submittedAt):'—'}</td><td>${p?`<button class="btn btn-sm btn-outline" onclick="viewStaffProfile('${esc(s.name)}')">View</button>`:''}</td></tr>`; }).join('')}</tbody></table></div></div>
+    <div class="panel"><div class="table-wrap"><table><thead><tr><th>HRMS ID</th><th>ಹೆಸರು</th><th>ಹುದ್ದೆ</th><th>ಮೊಬೈಲ್ ಸಂಖ್ಯೆ</th><th>ಸ್ಥಿತಿ</th><th>ಸಲ್ಲಿಸಿದ ದಿನಾಂಕ</th><th>Action</th></tr></thead>
+    <tbody>${STAFF.map(s=>{ const p=DB.profiles[s.name]; return `<tr><td>${esc(s.hrmsId)}</td><td>${esc(s.name)}</td><td>${esc(s.desig)}</td><td>${esc(s.mobile&&s.mobile!=='—'?s.mobile:'—')}</td><td><span class="badge ${p&&p.status==='Submitted'?'badge-ok':'badge-draft'}">${p&&p.status==='Submitted'?'Submitted':'Pending'}</span></td><td>${p?fmtDate(p.submittedAt):'—'}</td><td style="white-space:nowrap;">${p?`<button class="btn btn-sm btn-outline" onclick="viewStaffProfile('${esc(s.name)}')">View</button> `:''}<button class="btn btn-sm btn-outline" onclick="editStaffMobile('${esc(s.hrmsId)}')">✏️ ಮೊಬೈಲ್</button></td></tr>`; }).join('')}</tbody></table></div></div>
     <div id="staffProfileView"></div>`;
+}
+function editStaffMobile(hrmsId){
+  const st=staffByHrms(hrmsId); if(!st){ showToast('⚠ ಸಿಬ್ಬಂದಿ ಸಿಗಲಿಲ್ಲ'); return; }
+  const cur=(st.mobile&&st.mobile!=='—')?st.mobile:'';
+  const inp=prompt(st.name+' ('+st.hrmsId+') — ಹೊಸ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ (10 ಅಂಕಿ):', cur);
+  if(inp===null) return;
+  const mobile=String(inp).replace(/\D/g,'').slice(-10);
+  if(!/^[6-9]\d{9}$/.test(mobile)){ showToast('⚠ ಮಾನ್ಯ 10 ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಅಲ್ಲ (6-9 ರಿಂದ ಆರಂಭ)',5000); return; }
+  if(!DB.staffMobiles) DB.staffMobiles={};
+  DB.staffMobiles[hrmsId]={mobile,updatedBy:CURRENT_USER.name,updatedAt:todayStr(),_mt:Date.now()};
+  st.mobile=mobile;
+  if(CURRENT_USER.hrmsId===hrmsId) CURRENT_USER.mobile=mobile;
+  saveDB();
+  showToast('✅ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಅಪ್‌ಡೇಟ್ ಆಯಿತು: '+mobile);
+  renderStaffDetails();
 }
 
 function staffProfileSheetHtml(name){
