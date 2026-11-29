@@ -740,6 +740,20 @@ function renderDocFiles(){
     <div id="docFileDetail"></div>`;
 }
 
+function undoApprovedLeave(leaveId){
+  const l=(DB.leaveApplications||[]).find(x=>x.id===leaveId);
+  if(!l){ showToast('⚠ ಈ ರಜೆ ಅರ್ಜಿ ಸಿಗಲಿಲ್ಲ (ಬಹುಶಃ ಈಗಾಗಲೇ ಅಳಿಸಲಾಗಿದೆ)'); return; }
+  if(!confirm('ಈ ರಜೆ ಅನುಮೋದನೆ ಸಂಪೂರ್ಣವಾಗಿ ರದ್ದುಗೊಳಿಸಬೇಕೇ (Undo)?\n\n'+l.staffName+' — '+l.leaveType+' | '+fmtDate(l.fromDate)+' → '+fmtDate(l.toDate)+' ('+l.days+' ದಿನ)\n\nಇದರಿಂದ ಆ ದಿನಗಳ CL/RH ಶಿಲ್ಕು ಮರಳಿ ಬರುತ್ತದೆ ಮತ್ತು ಈ ಪತ್ರ ಕಡತದಿಂದ ಅಳಿಸಲಾಗುತ್ತದೆ. ಈ ಕ್ರಮ ಹಿಂದಿರುಗಿಸಲಾಗುವುದಿಲ್ಲ.')) return;
+  if(!DB.deletedIds) DB.deletedIds={};
+  DB.leaveApplications=(DB.leaveApplications||[]).filter(x=>x.id!==leaveId);
+  DB.deletedIds['leaveApplications:'+leaveId]=Date.now();
+  const removedLf=(DB.leaveLettersFile||[]).filter(f=>f.leaveId===leaveId);
+  DB.leaveLettersFile=(DB.leaveLettersFile||[]).filter(f=>f.leaveId!==leaveId);
+  removedLf.forEach(f=>{ DB.deletedIds['leaveLettersFile:'+f.id]=Date.now(); });
+  saveDB();
+  showToast('↩ ರಜೆ ಅನುಮೋದನೆ ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ — '+l.staffName+' ('+l.leaveType+')');
+  viewDocFile('leaveLettersFile');
+}
 function viewDocFile(key){
   const cat=DOC_FILE_CATS.find(c=>c.key===key); if(!cat) return;
   let items=DB[key]||[];
@@ -755,7 +769,7 @@ function viewDocFile(key){
         <td><b>${f.days||l.days||'—'}</b></td>
         <td>${fmtDate(f.approvedAt||f.addedAt)}</td>
         <td><span class="badge badge-ok">✅ Approved</span></td>
-        <td><button class="btn btn-sm btn-gold" onclick="printLeaveLetterById('${f.leaveId}')">🖨️ Print</button> <button class="btn btn-sm btn-primary" onclick="leaveLetterPdf('${f.leaveId}')">⬇ PDF</button> ${dscBtns('leave',f.leaveId,(f.staffName||'')+' '+(f.leaveType||''))}</td>
+        <td><button class="btn btn-sm btn-gold" onclick="printLeaveLetterById('${f.leaveId}')">🖨️ Print</button> <button class="btn btn-sm btn-primary" onclick="leaveLetterPdf('${f.leaveId}')">⬇ PDF</button> ${dscBtns('leave',f.leaveId,(f.staffName||'')+' '+(f.leaveType||''))} <button class="btn btn-sm btn-red" onclick="undoApprovedLeave('${f.leaveId}')">↩ Undo</button></td>
       </tr>`;
     }).join('');
     if(!rows) rows='<tr class="empty-row"><td colspan="8">ಕಡತದಲ್ಲಿ ದಾಖಲೆ ಇಲ್ಲ. Principal Approve ಆದ ನಂತರ ಇಲ್ಲಿ ಸ್ವಯಂಚಾಲಿತ ಸೇರ್ಪಡೆ.</td></tr>';
