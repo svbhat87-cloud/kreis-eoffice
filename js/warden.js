@@ -407,7 +407,7 @@ function renderHostelItems(){
 
     <div class="panel"><h3>📤 ವಿತರಣೆ ದಾಖಲಿಸಿ (ತರಗತಿವಾರು — Classwise)</h3>
       <div class="form-grid">
-        <div class="field"><label>ವಸ್ತು</label><select id="hii_item">${HOSTEL_ITEMS.map(i=>`<option value="${i.kn}">${i.kn} (${i.en})</option>`).join('')}</select></div>
+        <div class="field"><label>ವಸ್ತು</label><select id="hii_item" onchange="hostelLoadClassStudents()">${HOSTEL_ITEMS.map(i=>`<option value="${i.kn}">${i.kn} (${i.en})</option>`).join('')}</select></div>
         <div class="field"><label>ದಿನಾಂಕ</label><input type="date" id="hii_date" value="${todayStr()}"></div>
         <div class="field"><label>ತರಗತಿ (Class)</label>
           <select id="hii_class" onchange="hostelLoadClassStudents()">
@@ -479,13 +479,25 @@ function resetHostelItemStock(itemKn){
 }
 
 // ತರಗತಿ ಆಯ್ಕೆ ಮಾಡಿದಾಗ ಆ ತರಗತಿಯ ಎಲ್ಲಾ ವಿದ್ಯಾರ್ಥಿಗಳನ್ನು ಟಿಕ್-ಮಾರ್ಕ್ ಪಟ್ಟಿಯಾಗಿ ತೋರಿಸಿ (ಡೀಫಾಲ್ಟ್ ಆಗಿ ಎಲ್ಲಾ ಟಿಕ್ ಆಗಿರುತ್ತದೆ — ಗೈರು ಹಾಜರಿ ಇದ್ದವರ ಟಿಕ್ ತೆಗೆಯಿರಿ)
+// ಕೆಲವು ವಸ್ತುಗಳು ಲಿಂಗ-ನಿರ್ದಿಷ್ಟ: ಶುಚಿ ಕಿಟ್ → ಗಂಡು ಮಕ್ಕಳಿಗೆ ಮಾತ್ರ, ಸಂಭ್ರಮ ಕಿಟ್ → ಹೆಣ್ಣು ಮಕ್ಕಳಿಗೆ ಮಾತ್ರ
+function hostelGenderForItem(itemKn){
+  if(itemKn==='ಶುಚಿ ಕಿಟ್') return 'boy';
+  if(itemKn==='ಸಂಭ್ರಮ ಕಿಟ್') return 'girl';
+  return null;
+}
+
 function hostelLoadClassStudents(){
   const cls=document.getElementById('hii_class').value;
+  const item=document.getElementById('hii_item').value;
   const wrap=document.getElementById('hostelClassStudentsWrap');
   if(!cls){ wrap.innerHTML=''; return; }
-  const stus=DB.students.filter(s=>String(s.className)===String(cls)).sort((a,b)=>(a.studentName||'').localeCompare(b.studentName||''));
-  if(!stus.length){ wrap.innerHTML='<div class="note">ಈ ತರಗತಿಯಲ್ಲಿ ವಿದ್ಯಾರ್ಥಿಗಳ ದಾಖಲೆ ಇಲ್ಲ.</div>'; return; }
-  wrap.innerHTML=`<div class="panel" style="margin-top:10px;background:var(--surface-2);">
+  const genderReq=hostelGenderForItem(item);
+  let stus=DB.students.filter(s=>String(s.className)===String(cls));
+  if(genderReq) stus=stus.filter(s=>normGender(s.gender)===genderReq);
+  stus=stus.sort((a,b)=>(a.studentName||'').localeCompare(b.studentName||''));
+  const genderNote=genderReq?`<div class="note" style="margin-bottom:8px;">ℹ️ "${esc(item)}" — ಈ ವಸ್ತು ${genderReq==='boy'?'ಗಂಡು':'ಹೆಣ್ಣು'} ಮಕ್ಕಳಿಗೆ ಮಾತ್ರ, ಆದ್ದರಿಂದ ಈ ತರಗತಿಯ ${genderReq==='boy'?'ಗಂಡು':'ಹೆಣ್ಣು'} ಮಕ್ಕಳು ಮಾತ್ರ ಪಟ್ಟಿಯಲ್ಲಿ ಕಾಣಿಸುತ್ತಾರೆ.</div>`:'';
+  if(!stus.length){ wrap.innerHTML=genderNote+'<div class="note">ಈ ತರಗತಿಯಲ್ಲಿ'+(genderReq?(genderReq==='boy'?' ಗಂಡು':' ಹೆಣ್ಣು'):'')+' ವಿದ್ಯಾರ್ಥಿಗಳ ದಾಖಲೆ ಇಲ್ಲ.</div>'; return; }
+  wrap.innerHTML=`${genderNote}<div class="panel" style="margin-top:10px;background:var(--surface-2);">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
       <b>${esc(cls)}ನೇ ತರಗತಿ ವಿದ್ಯಾರ್ಥಿಗಳು (${stus.length}) — ಗೈರು ಹಾಜರಿ ಇದ್ದವರ ಟಿಕ್ ತೆಗೆಯಿರಿ</b>
       <span><button type="button" class="btn btn-sm btn-outline" onclick="hostelToggleAllStu(true)">✔ ಎಲ್ಲಾ ಆಯ್ಕೆ</button> <button type="button" class="btn btn-sm btn-outline" onclick="hostelToggleAllStu(false)">✖ ಎಲ್ಲಾ ತೆಗೆ</button></span>
