@@ -443,12 +443,26 @@ function renderHostelItems(){
       <div class="form-actions"><button class="btn btn-gold" onclick="hostelStockPrint()">🖨️ PDF Print (Sl No / Details / Bill No / Date / Received Qty)</button></div>
     </div>
 
+    <div class="panel"><h3>🗑️ ತಪ್ಪಾದ ವಿತರಣೆ ನಮೂದುಗಳನ್ನು ಅಳಿಸಿ (ವಸ್ತು + ತರಗತಿ ಮೂಲಕ)</h3>
+      <div class="form-grid">
+        <div class="field"><label>ವಸ್ತು</label><select id="hid_item">${HOSTEL_ITEMS.map(i=>`<option value="${i.kn}">${i.kn} (${i.en})</option>`).join('')}</select></div>
+        <div class="field"><label>ತರಗತಿ (Class)</label>
+          <select id="hid_class">
+            <option value="">-- ಎಲ್ಲಾ ತರಗತಿ --</option>
+            ${CLASSES.map(c=>`<option value="${c}">${c}ನೇ ತರಗತಿ</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="form-actions"><button class="btn btn-red" onclick="deleteHostelIssueByItemClass()">🗑️ ಹೊಂದಾಣಿಕೆಯಾಗುವ ಎಲ್ಲಾ ವಿತರಣೆ ನಮೂದುಗಳನ್ನು ಅಳಿಸಿ</button></div>
+    </div>
+
     <div class="panel"><h3>📋 ವಿತರಣೆ ರಿಜಿಸ್ಟರ್ (Classwise)</h3>
-      <div class="table-wrap"><table><thead><tr><th>ಕ್ರ</th><th>ದಿನಾಂಕ</th><th>ವಸ್ತು</th><th>ತರಗತಿ (Class)</th><th>ಸ್ವೀಕರಿಸಿದವರ ವಿವರ</th><th>ಪ್ರಮಾಣ</th><th>ಸಹಿ</th></tr></thead>
+      <div class="table-wrap"><table><thead><tr><th>ಕ್ರ</th><th>ದಿನಾಂಕ</th><th>ವಸ್ತು</th><th>ತರಗತಿ (Class)</th><th>ಸ್ವೀಕರಿಸಿದವರ ವಿವರ</th><th>ಪ್ರಮಾಣ</th><th>ಸಹಿ</th><th>Action</th></tr></thead>
       <tbody>${DB.hostelIssue.map((r,i)=>`<tr>
         <td>${i+1}</td>
         <td>${fmtDate(r.date)}</td><td>${esc(r.item)}</td><td>${esc(r.className||hostelClassFromRecipient(r.recipient))}</td><td>${esc(r.recipient)}</td><td>${r.qty}</td><td>—</td>
-      </tr>`).join('') || '<tr class="empty-row"><td colspan="7">ದಾಖಲೆ ಇಲ್ಲ.</td></tr>'}
+        <td><button class="btn btn-sm btn-red" onclick="deleteHostelIssueEntry('${r.id}')">🗑️</button></td>
+      </tr>`).join('') || '<tr class="empty-row"><td colspan="8">ದಾಖಲೆ ಇಲ್ಲ.</td></tr>'}
       </tbody></table>
       <div class="form-actions"><button class="btn btn-gold" onclick="hostelIssuePrint()">🖨️ PDF Print (Sl No / Class / Details / Signature)</button></div>
     </div>`;
@@ -475,6 +489,36 @@ function resetHostelItemStock(itemKn){
   entries.forEach(r=>{ DB.deletedIds['hostelStock:'+r.id]=Date.now(); });
   saveDB();
   showToast('✅ "'+itemKn+'" ವಸ್ತುವಿನ ಸ್ಟಾಕ್ ನಮೂದುಗಳು ಅಳಿಸಲಾಗಿದೆ');
+  navigate('hostelitreg');
+}
+
+// ಒಂದು ಏಕ ವಿತರಣೆ ನಮೂದನ್ನು ಅಳಿಸಿ
+function deleteHostelIssueEntry(id){
+  const r=(DB.hostelIssue||[]).find(x=>x.id===id); if(!r) return;
+  if(!confirm('"'+r.recipient+'" ಗೆ '+r.item+' ('+r.qty+' ಪ್ರಮಾಣ, '+fmtDate(r.date)+') ವಿತರಣೆ ನಮೂದನ್ನು ಅಳಿಸಬೇಕೇ?\n\nಈ ಕ್ರಮ ಹಿಂದಿರುಗಿಸಲಾಗುವುದಿಲ್ಲ.')) return;
+  if(!DB.deletedIds) DB.deletedIds={};
+  DB.hostelIssue=(DB.hostelIssue||[]).filter(x=>x.id!==id);
+  DB.deletedIds['hostelIssue:'+id]=Date.now();
+  saveDB();
+  showToast('✅ ವಿತರಣೆ ನಮೂದು ಅಳಿಸಲಾಗಿದೆ');
+  navigate('hostelitreg');
+}
+
+// ವಸ್ತು (+ ಐಚ್ಛಿಕ ತರಗತಿ) ಮೂಲಕ ಹೊಂದಾಣಿಕೆಯಾಗುವ ಎಲ್ಲಾ ವಿತರಣೆ ನಮೂದುಗಳನ್ನು ಬಲ್ಕ್ ಆಗಿ ಅಳಿಸಿ
+function deleteHostelIssueByItemClass(){
+  const item=document.getElementById('hid_item').value;
+  const cls=document.getElementById('hid_class').value;
+  const clsLabel=cls?cls+'ನೇ':'';
+  const matches=(DB.hostelIssue||[]).filter(r=>r.item===item && (!cls || (r.className||hostelClassFromRecipient(r.recipient))===clsLabel));
+  if(!matches.length){ showToast('⚠ ಹೊಂದಾಣಿಕೆಯಾಗುವ ವಿತರಣೆ ನಮೂದು ಸಿಗಲಿಲ್ಲ'); return; }
+  const totalQty=matches.reduce((a,r)=>a+Number(r.qty||0),0);
+  if(!confirm('"'+item+'"'+(cls?(' — '+clsLabel+' ತರಗತಿ'):' — ಎಲ್ಲಾ ತರಗತಿ')+'ಗೆ ಸಂಬಂಧಿಸಿದ '+matches.length+' ವಿತರಣೆ ನಮೂದುಗಳನ್ನು (ಒಟ್ಟು '+totalQty+' ಪ್ರಮಾಣ) ಸಂಪೂರ್ಣವಾಗಿ ಅಳಿಸಬೇಕೇ?\n\nಈ ಕ್ರಮ ಹಿಂದಿರುಗಿಸಲಾಗುವುದಿಲ್ಲ.')) return;
+  if(!DB.deletedIds) DB.deletedIds={};
+  const ids=new Set(matches.map(r=>r.id));
+  DB.hostelIssue=(DB.hostelIssue||[]).filter(r=>!ids.has(r.id));
+  matches.forEach(r=>{ DB.deletedIds['hostelIssue:'+r.id]=Date.now(); });
+  saveDB();
+  showToast('✅ '+matches.length+' ವಿತರಣೆ ನಮೂದುಗಳು ಅಳಿಸಲಾಗಿದೆ');
   navigate('hostelitreg');
 }
 
