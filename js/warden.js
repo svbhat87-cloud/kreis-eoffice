@@ -405,22 +405,21 @@ function renderHostelItems(){
       <div class="form-actions"><button class="btn btn-primary" onclick="addHostelStock()">➕ ಸ್ಟಾಕ್ ಸೇರಿಸಿ</button></div>
     </div>
 
-    <div class="panel"><h3>📤 ವಿತರಣೆ ದಾಖಲಿಸಿ</h3>
+    <div class="panel"><h3>📤 ವಿತರಣೆ ದಾಖಲಿಸಿ (ತರಗತಿವಾರು — Classwise)</h3>
       <div class="form-grid">
         <div class="field"><label>ವಸ್ತು</label><select id="hii_item">${HOSTEL_ITEMS.map(i=>`<option value="${i.kn}">${i.kn} (${i.en})</option>`).join('')}</select></div>
         <div class="field"><label>ದಿನಾಂಕ</label><input type="date" id="hii_date" value="${todayStr()}"></div>
-        <div class="field"><label>ಸ್ವೀಕರಿಸಿದ ವಿದ್ಯಾರ್ಥಿ (Student)</label>
-          <input id="hii_recv" list="hostel_stu_list" placeholder="ಹೆಸರು ಟೈಪ್ ಮಾಡಿ...">
-          <datalist id="hostel_stu_list">
-            ${DB.students.map(s=>`<option value="${s.studentName} (${s.className}ನೇ, ${s.admissionNo})">`).join('')}
-            <option value="ಎಲ್ಲಾ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ (All Students)">
-            <option value="ಹೊಸ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ (New Admissions)">
-          </datalist>
+        <div class="field"><label>ತರಗತಿ (Class)</label>
+          <select id="hii_class" onchange="hostelLoadClassStudents()">
+            <option value="">-- ತರಗತಿ ಆಯ್ಕೆಮಾಡಿ --</option>
+            ${CLASSES.filter(c=>DB.students.some(s=>String(s.className)===c)).map(c=>`<option value="${c}">${c}ನೇ ತರಗತಿ</option>`).join('')}
+          </select>
         </div>
-        <div class="field"><label>ಪ್ರಮಾಣ</label><input type="number" id="hii_qty" placeholder="ಪ್ರಮಾಣ"></div>
+        <div class="field"><label>ಪ್ರಮಾಣ (ಪ್ರತಿ ವಿದ್ಯಾರ್ಥಿಗೆ)</label><input type="number" id="hii_qty" placeholder="ಪ್ರಮಾಣ"></div>
         <div class="field"><label>ಟಿಪ್ಪಣಿ (Remarks)</label><input id="hii_remark" placeholder="ಐಚ್ಛಿಕ"></div>
       </div>
-      <div class="form-actions"><button class="btn btn-primary" onclick="addHostelIssue()">📤 ವಿತರಣೆ ದಾಖಲಿಸಿ</button></div>
+      <div id="hostelClassStudentsWrap"></div>
+      <div class="form-actions"><button class="btn btn-primary" onclick="addHostelIssueClasswise()">📤 ಆಯ್ಕೆ ಮಾಡಿದ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ವಿತರಿಸಿ</button></div>
     </div>
 
     <div class="panel"><h3>📦 ಸ್ಟಾಕ್ ಸ್ಥಿತಿ</h3>
@@ -479,16 +478,51 @@ function resetHostelItemStock(itemKn){
   navigate('hostelitreg');
 }
 
-function addHostelIssue(){
+// ತರಗತಿ ಆಯ್ಕೆ ಮಾಡಿದಾಗ ಆ ತರಗತಿಯ ಎಲ್ಲಾ ವಿದ್ಯಾರ್ಥಿಗಳನ್ನು ಟಿಕ್-ಮಾರ್ಕ್ ಪಟ್ಟಿಯಾಗಿ ತೋರಿಸಿ (ಡೀಫಾಲ್ಟ್ ಆಗಿ ಎಲ್ಲಾ ಟಿಕ್ ಆಗಿರುತ್ತದೆ — ಗೈರು ಹಾಜರಿ ಇದ್ದವರ ಟಿಕ್ ತೆಗೆಯಿರಿ)
+function hostelLoadClassStudents(){
+  const cls=document.getElementById('hii_class').value;
+  const wrap=document.getElementById('hostelClassStudentsWrap');
+  if(!cls){ wrap.innerHTML=''; return; }
+  const stus=DB.students.filter(s=>String(s.className)===String(cls)).sort((a,b)=>(a.studentName||'').localeCompare(b.studentName||''));
+  if(!stus.length){ wrap.innerHTML='<div class="note">ಈ ತರಗತಿಯಲ್ಲಿ ವಿದ್ಯಾರ್ಥಿಗಳ ದಾಖಲೆ ಇಲ್ಲ.</div>'; return; }
+  wrap.innerHTML=`<div class="panel" style="margin-top:10px;background:var(--surface-2);">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+      <b>${esc(cls)}ನೇ ತರಗತಿ ವಿದ್ಯಾರ್ಥಿಗಳು (${stus.length}) — ಗೈರು ಹಾಜರಿ ಇದ್ದವರ ಟಿಕ್ ತೆಗೆಯಿರಿ</b>
+      <span><button type="button" class="btn btn-sm btn-outline" onclick="hostelToggleAllStu(true)">✔ ಎಲ್ಲಾ ಆಯ್ಕೆ</button> <button type="button" class="btn btn-sm btn-outline" onclick="hostelToggleAllStu(false)">✖ ಎಲ್ಲಾ ತೆಗೆ</button></span>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;">
+      ${stus.map(s=>`<label style="display:flex;gap:6px;align-items:center;background:#fff;padding:6px 8px;border-radius:6px;border:1px solid var(--border);">
+        <input type="checkbox" class="hostel-stu-chk" value="${esc(s.admissionNo)}" checked>
+        <span style="font-size:12.5px;">${esc(s.studentName)}<br><span class="small-muted" style="font-size:10.5px;">${esc(s.admissionNo)}</span></span>
+      </label>`).join('')}
+    </div>
+  </div>`;
+}
+
+function hostelToggleAllStu(val){
+  document.querySelectorAll('.hostel-stu-chk').forEach(c=>{ c.checked=val; });
+}
+
+function addHostelIssueClasswise(){
   const item=document.getElementById('hii_item').value;
   const date=document.getElementById('hii_date').value;
-  const recipient=document.getElementById('hii_recv').value;
+  const cls=document.getElementById('hii_class').value;
   const qty=Number(document.getElementById('hii_qty').value||0);
   const remark=document.getElementById('hii_remark').value;
-  if(!qty||qty<=0||!recipient){ showToast('⚠ ವಿವರ ಮತ್ತು ಪ್ರಮಾಣ ನಮೂದಿಸಿ'); return; }
-  const className=hostelClassFromRecipient(recipient);
-  DB.hostelIssue.push({id:uid(), item, date, recipient, className, qty, remark, by:CURRENT_USER.name});
-  saveDB(); showToast('✅ ವಿತರಣೆ ದಾಖಲಿಸಲಾಗಿದೆ'); navigate('hostelitreg');
+  if(!cls){ showToast('⚠ ತರಗತಿ ಆಯ್ಕೆಮಾಡಿ'); return; }
+  if(!qty||qty<=0){ showToast('⚠ ಪ್ರಮಾಣ ನಮೂದಿಸಿ'); return; }
+  const checked=Array.from(document.querySelectorAll('.hostel-stu-chk:checked')).map(c=>c.value);
+  if(!checked.length){ showToast('⚠ ಕನಿಷ್ಠ ಒಬ್ಬ ವಿದ್ಯಾರ್ಥಿಯನ್ನು ಆಯ್ಕೆಮಾಡಿ (ಟಿಕ್ ಮಾಡಿ)'); return; }
+  let count=0;
+  checked.forEach(admNo=>{
+    const st=DB.students.find(s=>s.admissionNo===admNo); if(!st) return;
+    const recipient=st.studentName+' ('+cls+'ನೇ, '+st.admissionNo+')';
+    DB.hostelIssue.push({id:uid(), item, date, recipient, className:cls+'ನೇ', qty, remark, by:CURRENT_USER.name});
+    count++;
+  });
+  saveDB();
+  showToast('✅ '+count+' ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ವಿತರಣೆ ದಾಖಲಿಸಲಾಗಿದೆ');
+  navigate('hostelitreg');
 }
 
 // ಸ್ವೀಕರಿಸಿದವರ ವಿವರದಿಂದ ತರಗತಿ (Class) ಪತ್ತೆ ಮಾಡಿ — "ಹೆಸರು (6ನೇ, admNo)" ಫಾರ್ಮ್ಯಾಟ್‌ನಿಂದ
