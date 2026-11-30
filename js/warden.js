@@ -391,6 +391,10 @@ function closeBeedigaPatti(id){
 }
 
 function renderHostelItems(){
+  // ವಿತರಣೆ ರಿಜಿಸ್ಟರ್ — ಆಯ್ಕೆ ಮಾಡಿದ ವಸ್ತು/ದಿನಾಂಕದ ಪ್ರಕಾರ ಪ್ರತ್ಯೇಕವಾಗಿ ತೋರಿಸಲು ಫಿಲ್ಟರ್ (NIC e-Office ಮಾದರಿ — ಬೇರೆ ಬೇರೆ ಆಗಿ, ಮಿಕ್ಸ್ ಆಗದಂತೆ)
+  const filterItem=document.getElementById('hif_item')?.value||'';
+  const filterDate=document.getElementById('hif_date')?.value||'';
+  const filteredIssue=DB.hostelIssue.filter(r=>(!filterItem||r.item===filterItem)&&(!filterDate||r.date===filterDate));
   document.getElementById('content').innerHTML=`
     <div class="page-head"><h2>🛏️ ವಸತಿ ವಸ್ತು ರಿಜಿಸ್ಟರ್ (Hostel Items)</h2>
     <div class="desc">ವಾರ್ಡನ್ — ಬೆಡ್ ಶೀಟ್, ಕಂಬಳಿ, ಟವೆಲ್ ಇತ್ಯಾದಿ ಸ್ಟಾಕ್ ಮತ್ತು ವಿತರಣೆ</div></div>
@@ -456,9 +460,22 @@ function renderHostelItems(){
       <div class="form-actions"><button class="btn btn-red" onclick="deleteHostelIssueByItemClass()">🗑️ ಹೊಂದಾಣಿಕೆಯಾಗುವ ಎಲ್ಲಾ ವಿತರಣೆ ನಮೂದುಗಳನ್ನು ಅಳಿಸಿ</button></div>
     </div>
 
-    <div class="panel"><h3>📋 ವಿತರಣೆ ರಿಜಿಸ್ಟರ್ (Classwise)</h3>
+    <div class="panel"><h3>🔍 ವಿತರಣೆ ರಿಜಿಸ್ಟರ್ ಫಿಲ್ಟರ್ (ವಸ್ತುವಾರು / ದಿನಾಂಕವಾರು — ಬೇರೆ ಬೇರೆ ತೋರಿಸಿ, ಮಿಕ್ಸ್ ಮಾಡಬೇಡಿ)</h3>
+      <div class="form-grid">
+        <div class="field"><label>ವಸ್ತು</label>
+          <select id="hif_item" onchange="renderHostelItems()">
+            <option value="">-- ಎಲ್ಲಾ ವಸ್ತು --</option>
+            ${HOSTEL_ITEMS.map(i=>`<option value="${i.kn}" ${filterItem===i.kn?'selected':''}>${i.kn} (${i.en})</option>`).join('')}
+          </select>
+        </div>
+        <div class="field"><label>ದಿನಾಂಕ</label><input type="date" id="hif_date" value="${esc(filterDate)}" onchange="renderHostelItems()"></div>
+        <div class="field" style="display:flex;align-items:flex-end;"><button type="button" class="btn btn-outline" onclick="hostelClearIssueFilter()">✖ ಫಿಲ್ಟರ್ ತೆಗೆ (ಎಲ್ಲಾ ತೋರಿಸಿ)</button></div>
+      </div>
+    </div>
+
+    <div class="panel"><h3>📋 ವಿತರಣೆ ರಿಜಿಸ್ಟರ್ (Classwise)${filterItem||filterDate?' — <span style="color:var(--navy);">'+(filterItem?esc(filterItem):'ಎಲ್ಲಾ ವಸ್ತು')+(filterDate?' | '+fmtDate(filterDate):'')+'</span>':''}</h3>
       <div class="table-wrap"><table><thead><tr><th>ಕ್ರ</th><th>ದಿನಾಂಕ</th><th>ವಸ್ತು</th><th>ತರಗತಿ (Class)</th><th>ಸ್ವೀಕರಿಸಿದವರ ವಿವರ</th><th>ಪ್ರಮಾಣ</th><th>ಸಹಿ</th><th>Action</th></tr></thead>
-      <tbody>${DB.hostelIssue.map((r,i)=>`<tr>
+      <tbody>${filteredIssue.map((r,i)=>`<tr>
         <td>${i+1}</td>
         <td>${fmtDate(r.date)}</td><td>${esc(r.item)}</td><td>${esc(r.className||hostelClassFromRecipient(r.recipient))}</td><td>${esc(r.recipient)}</td><td>${r.qty}</td><td>—</td>
         <td><button class="btn btn-sm btn-red" onclick="deleteHostelIssueEntry('${r.id}')">🗑️</button></td>
@@ -466,6 +483,12 @@ function renderHostelItems(){
       </tbody></table>
       <div class="form-actions"><button class="btn btn-gold" onclick="hostelIssuePrint()">🖨️ PDF Print (Sl No / Class / Details / Signature)</button></div>
     </div>`;
+}
+
+function hostelClearIssueFilter(){
+  const fi=document.getElementById('hif_item'), fd=document.getElementById('hif_date');
+  if(fi) fi.value=''; if(fd) fd.value='';
+  renderHostelItems();
 }
 
 function addHostelStock(){
@@ -625,11 +648,16 @@ function hostelStockPrint(){
 }
 
 function hostelIssuePrint(){
-  const rows=DB.hostelIssue.map((r,i)=>({...r, sl:i+1}));
-  if(!rows.length){ showToast('⚠ ಮುದ್ರಿಸಲು ಯಾವುದೇ ವಿತರಣೆ ನಮೂದು ಇಲ್ಲ'); return; }
+  // ಪರದೆಯ ಮೇಲಿನ ಫಿಲ್ಟರ್ (ವಸ್ತು/ದಿನಾಂಕ) ಇದ್ದರೆ ಅದೇ ಪ್ರಕಾರ ಪ್ರತ್ಯೇಕವಾಗಿ ಪ್ರಿಂಟ್ ಮಾಡಿ — ಬೇರೆ ಬೇರೆ ವಸ್ತು/ದಿನಾಂಕ ಮಿಕ್ಸ್ ಆಗಬಾರದು
+  const filterItem=document.getElementById('hif_item')?.value||'';
+  const filterDate=document.getElementById('hif_date')?.value||'';
+  const base=DB.hostelIssue.filter(r=>(!filterItem||r.item===filterItem)&&(!filterDate||r.date===filterDate));
+  const rows=base.map((r,i)=>({...r, sl:i+1}));
+  if(!rows.length){ showToast('⚠ ಮುದ್ರಿಸಲು ಯಾವುದೇ ವಿತರಣೆ ನಮೂದು ಸಿಗಲಿಲ್ಲ (ಫಿಲ್ಟರ್ ಪರಿಶೀಲಿಸಿ)'); return; }
+  const subTitle='ಮುದ್ರಿತ ದಿನಾಂಕ: '+fmtDate(todayStr())+(filterItem||filterDate?' &nbsp;|&nbsp; ವಸ್ತು: <b>'+(esc(filterItem)||'ಎಲ್ಲಾ')+'</b>'+(filterDate?' &nbsp;|&nbsp; ದಿನಾಂಕ: <b>'+fmtDate(filterDate)+'</b>':''):'');
   const PER=40; const chunks=[]; for(let i=0;i<rows.length;i+=PER) chunks.push(rows.slice(i,i+PER));
   const html='<style>.hi-tb th,.hi-tb td{padding:4px 5px!important;}</style><div class="reg-wrap">'+chunks.map((ch,ci)=>`<div class="reg-sheet reg-port" style="${ci<chunks.length-1?'page-break-after:always;':''}"><div class="reg-body">
-    ${regHead('ವಸತಿ ವಸ್ತು ವಿತರಣೆ ವಹಿ — ತರಗತಿವಾರು (Hostel Items — Classwise Issue Register)','ಮುದ್ರಿತ ದಿನಾಂಕ: '+fmtDate(todayStr()))}
+    ${regHead('ವಸತಿ ವಸ್ತು ವಿತರಣೆ ವಹಿ — ತರಗತಿವಾರು (Hostel Items — Classwise Issue Register)',subTitle)}
     <table class="reg-tb hi-tb" style="table-layout:auto;margin-top:10px;font-size:9pt;">
       <thead><tr>
         <th style="width:6%">ಕ್ರ.ಸಂ<br>(Sl No)</th>
