@@ -424,13 +424,13 @@ function renderHostelItems(){
     </div>
 
     <div class="panel"><h3>📦 ಸ್ಟಾಕ್ ಸ್ಥಿತಿ</h3>
-      <div class="table-wrap"><table><thead><tr><th>ವಸ್ತು</th><th>ಒಟ್ಟು ಬಂದ</th><th>ಒಟ್ಟು ಕೊಟ್ಟ</th><th>ಉಳಿಕೆ</th></tr></thead>
+      <div class="table-wrap"><table><thead><tr><th>ವಸ್ತು</th><th>ಒಟ್ಟು ಬಂದ</th><th>ಒಟ್ಟು ಕೊಟ್ಟ</th><th>ಉಳಿಕೆ</th><th>Action</th></tr></thead>
       <tbody>${HOSTEL_ITEMS.map(item=>{
         const key=item.kn||item;
         const stk = DB.hostelStock.filter(r=>r.item===key||r.item===item).reduce((a,r)=>a+Number(r.qty||0),0);
         const iss = DB.hostelIssue.filter(r=>r.item===key||r.item===item).reduce((a,r)=>a+Number(r.qty||0),0);
         const bal = stk-iss;
-        return `<tr><td><b>${esc(key)}</b><br><span class="small-muted">${esc(item.en||'')}</span></td><td>${stk}</td><td>${iss}</td><td style="font-weight:700;color:${bal<5?'var(--red)':'var(--green)'}">${bal}</td></tr>`;
+        return `<tr><td><b>${esc(key)}</b><br><span class="small-muted">${esc(item.en||'')}</span></td><td>${stk}</td><td>${iss}</td><td style="font-weight:700;color:${bal<5?'var(--red)':'var(--green)'}">${bal}</td><td>${stk?`<button class="btn btn-sm btn-red" onclick="resetHostelItemStock('${esc(key)}')">🗑️ ಸ್ಟಾಕ್ ಅಳಿಸಿ</button>`:'—'}</td></tr>`;
       }).join('')}
       </tbody></table></div>
     </div>
@@ -463,6 +463,20 @@ function addHostelStock(){
   if(!qty||qty<=0){ showToast('⚠ ಪ್ರಮಾಣ ನಮೂದಿಸಿ'); return; }
   DB.hostelStock.push({id:uid(), item, date, billNo, qty, by:CURRENT_USER.name});
   saveDB(); showToast('✅ ಸ್ಟಾಕ್ ದಾಖಲಿಸಲಾಗಿದೆ'); navigate('hostelitreg');
+}
+
+// ಆ ವಸ್ತುವಿನ ಎಲ್ಲಾ ಸ್ಟಾಕ್ ಸ್ವೀಕೃತಿ ನಮೂದುಗಳನ್ನು ಸಂಪೂರ್ಣವಾಗಿ ಅಳಿಸಿ (ಬಂದ ಪ್ರಮಾಣ 0 ಗೆ ಮರುಹೊಂದಿಸಲು — ಉದಾ: ತಪ್ಪಾಗಿ ನಮೂದಿಸಿದ ಬೆಡ್ ಶೀಟ್/ಸೋಪು ಸ್ಟಾಕ್)
+function resetHostelItemStock(itemKn){
+  const entries=(DB.hostelStock||[]).filter(r=>r.item===itemKn);
+  if(!entries.length){ showToast('⚠ ಈ ವಸ್ತುವಿಗೆ ಯಾವುದೇ ಸ್ಟಾಕ್ ನಮೂದು ಇಲ್ಲ'); return; }
+  const totalQty=entries.reduce((a,r)=>a+Number(r.qty||0),0);
+  if(!confirm('"'+itemKn+'" ವಸ್ತುವಿನ ಎಲ್ಲಾ ಸ್ಟಾಕ್ ಸ್ವೀಕೃತಿ ನಮೂದುಗಳನ್ನು ('+entries.length+' ನಮೂದು, ಒಟ್ಟು '+totalQty+' ಪ್ರಮಾಣ) ಸಂಪೂರ್ಣವಾಗಿ ಅಳಿಸಬೇಕೇ?\n\nಈ ಕ್ರಮ ಹಿಂದಿರುಗಿಸಲಾಗುವುದಿಲ್ಲ.')) return;
+  if(!DB.deletedIds) DB.deletedIds={};
+  DB.hostelStock=(DB.hostelStock||[]).filter(r=>r.item!==itemKn);
+  entries.forEach(r=>{ DB.deletedIds['hostelStock:'+r.id]=Date.now(); });
+  saveDB();
+  showToast('✅ "'+itemKn+'" ವಸ್ತುವಿನ ಸ್ಟಾಕ್ ನಮೂದುಗಳು ಅಳಿಸಲಾಗಿದೆ');
+  navigate('hostelitreg');
 }
 
 function addHostelIssue(){
