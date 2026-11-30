@@ -597,10 +597,10 @@ function hostelClassFromRecipient(text){
 function hostelStockPrint(){
   const rows=DB.hostelStock.map((r,i)=>({...r, sl:i+1}));
   if(!rows.length){ showToast('⚠ ಮುದ್ರಿಸಲು ಯಾವುದೇ ಸ್ಟಾಕ್ ನಮೂದು ಇಲ್ಲ'); return; }
-  const PER=24; const chunks=[]; for(let i=0;i<rows.length;i+=PER) chunks.push(rows.slice(i,i+PER));
-  const html='<div class="reg-wrap">'+chunks.map((ch,ci)=>`<div class="reg-sheet reg-port" style="${ci<chunks.length-1?'page-break-after:always;':''}"><div class="reg-body">
+  const PER=45; const chunks=[]; for(let i=0;i<rows.length;i+=PER) chunks.push(rows.slice(i,i+PER));
+  const html='<style>.hi-tb th,.hi-tb td{padding:4px 5px!important;}</style><div class="reg-wrap">'+chunks.map((ch,ci)=>`<div class="reg-sheet reg-port" style="${ci<chunks.length-1?'page-break-after:always;':''}"><div class="reg-body">
     ${regHead('ವಸತಿ ವಸ್ತು ಸ್ಟಾಕ್ ಸ್ವೀಕೃತಿ ವಹಿ (Hostel Items — Stock Receipt Register)','ಮುದ್ರಿತ ದಿನಾಂಕ: '+fmtDate(todayStr()))}
-    <table class="reg-tb" style="table-layout:auto;margin-top:10px;font-size:10pt;">
+    <table class="reg-tb hi-tb" style="table-layout:auto;margin-top:10px;font-size:10pt;">
       <thead><tr>
         <th style="width:8%">ಕ್ರ.ಸಂ<br>(Sl No)</th>
         <th>ವಸ್ತು ವಿವರ<br>(Details)</th>
@@ -627,10 +627,10 @@ function hostelStockPrint(){
 function hostelIssuePrint(){
   const rows=DB.hostelIssue.map((r,i)=>({...r, sl:i+1}));
   if(!rows.length){ showToast('⚠ ಮುದ್ರಿಸಲು ಯಾವುದೇ ವಿತರಣೆ ನಮೂದು ಇಲ್ಲ'); return; }
-  const PER=20; const chunks=[]; for(let i=0;i<rows.length;i+=PER) chunks.push(rows.slice(i,i+PER));
-  const html='<div class="reg-wrap">'+chunks.map((ch,ci)=>`<div class="reg-sheet reg-port" style="${ci<chunks.length-1?'page-break-after:always;':''}"><div class="reg-body">
+  const PER=40; const chunks=[]; for(let i=0;i<rows.length;i+=PER) chunks.push(rows.slice(i,i+PER));
+  const html='<style>.hi-tb th,.hi-tb td{padding:4px 5px!important;}</style><div class="reg-wrap">'+chunks.map((ch,ci)=>`<div class="reg-sheet reg-port" style="${ci<chunks.length-1?'page-break-after:always;':''}"><div class="reg-body">
     ${regHead('ವಸತಿ ವಸ್ತು ವಿತರಣೆ ವಹಿ — ತರಗತಿವಾರು (Hostel Items — Classwise Issue Register)','ಮುದ್ರಿತ ದಿನಾಂಕ: '+fmtDate(todayStr()))}
-    <table class="reg-tb" style="table-layout:auto;margin-top:10px;font-size:9pt;">
+    <table class="reg-tb hi-tb" style="table-layout:auto;margin-top:10px;font-size:9pt;">
       <thead><tr>
         <th style="width:6%">ಕ್ರ.ಸಂ<br>(Sl No)</th>
         <th style="width:10%">ದಿನಾಂಕ<br>(Date)</th>
