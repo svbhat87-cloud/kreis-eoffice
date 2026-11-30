@@ -432,6 +432,7 @@ var LR_TAB='CL', LR_YEAR=null, LR_OPEN=null;
 const LR_TYPES={
   CL:{full:'CL (Casual Leave)',name:'ಆಕಸ್ಮಿಕ ರಜೆ ನೋಂದಣಿ (CL Register)',def:15,auto:true},
   RH:{full:'RH (Restricted Holiday)',name:'ಪರಿಮಿತ ರಜೆ ನೋಂದಣಿ (RH Register)',def:2,auto:true},
+  ML:{full:'ML (Medical Leave)',name:'ವೈದ್ಯಕೀಯ ರಜೆ ನೋಂದಣಿ (ML Register)',def:10,auto:true},
   EL:{full:'EL (Earned Leave)',name:'ಗಳಿಕೆ ರಜೆ ನೋಂದಣಿ (EL Register)',def:0,auto:false},
   HPL:{full:'HPL (Half Pay Leave)',name:'ಅರ್ಧ ವೇತನ ರಜೆ ನೋಂದಣಿ (HPL Register)',def:0,auto:false}
 };
@@ -560,7 +561,7 @@ function lrMonthlyHtml(){
 }
 function renderLeaveReport(){
   const year=lrYear(), cy=new Date().getFullYear();
-  const tabs=['CL','RH','EL','HPL'];
+  const tabs=['CL','RH','ML','EL','HPL'];
   let body='';
   if(LR_TAB==='MONTH'){ body=lrMonthlyHtml(); }
   else {
@@ -606,7 +607,7 @@ function renderLeaveReport(){
   }
   document.getElementById('content').innerHTML=`
     <div class="page-head"><h2>Leave Register (ರಜೆ ನೋಂದಣಿ)</h2>
-    <div class="desc">CL ಮತ್ತು RH — ಪ್ರಾಂಶುಪಾಲರು ಅನುಮೋದಿಸಿದ ರಜೆ ಪತ್ರದಿಂದ ತಾನಾಗಿ ಕಡಿತ. EL ಮತ್ತು HPL — FDA ನಮೂದಿಸುತ್ತಾರೆ.</div></div>
+    <div class="desc">CL, RH ಮತ್ತು ML — ಪ್ರಾಂಶುಪಾಲರು ಅನುಮೋದಿಸಿದ ರಜೆ ಪತ್ರದಿಂದ ತಾನಾಗಿ ಕಡಿತ. EL ಮತ್ತು HPL — FDA ನಮೂದಿಸುತ್ತಾರೆ.</div></div>
     <div class="gv-tabs" style="margin-bottom:10px;">
       ${tabs.map(t=>`<button class="gv-tab ${LR_TAB===t?'on':''}" onclick="lrSetTab('${t}')">${t} Register</button>`).join('')}
       <button class="gv-tab ${LR_TAB==='MONTH'?'on':''}" onclick="lrSetTab('MONTH')">ಮಾಸಿಕ ವರದಿ (Monthly)</button></div>

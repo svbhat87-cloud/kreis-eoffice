@@ -1297,7 +1297,7 @@ const NAV=[
    {key:'tabill', label:'🚌 ನನ್ನ TA ಬಿಲ್ (My TA Bill)', ic:'🚌', roles:['staff','warden','fda','principal']},
    {key:'tabillregister', label:'🚌 TA ಬಿಲ್ ವಹಿ (Staff TA Bills)', ic:'🧾', roles:['fda','principal']},
    {key:'leavestaffreg', label:'📒 ಸಿಬ್ಬಂದಿ ರಜೆ ವಹಿ & CL/RH ಮಾಸಿಕ ವರದಿ', ic:'📒', roles:['principal','fda']},
-   {key:'clregister', label:'📅 CL / RH ರಜೆ ಅರ್ಜಿ & ನನ್ನ ವಹಿ', ic:'📅', roles:['staff','warden','fda','principal']},
+   {key:'clregister', label:'📅 CL / RH / ML ರಜೆ ಅರ್ಜಿ & ನನ್ನ ವಹಿ', ic:'📅', roles:['staff','warden','fda','principal']},
    {key:'elarji', label:'📄 EL ಅರ್ಜಿ ಸಲ್ಲಿಸಿ', ic:'📄', roles:['staff','warden','fda','principal']},
    {key:'elregister', label:'📋 EL ಅರ್ಜಿ ವಹಿ (FDA)', ic:'📋', roles:['fda','principal']},
    {key:'qpupload', label:'QP ಅಪ್‌ಲೋಡ್ / ಟೈಪ್', ic:'📝', roles:['staff','principal']},
@@ -1957,8 +1957,8 @@ function checkAdminChargeExpiry(){
 }
 
 const LEAVE_TYPES=['CL (Casual Leave)','EL (Earned Leave)','HPL (Half Pay Leave)','RH (Restricted Holiday)','ML (Medical Leave)','MatL (Maternity Leave)'];
-// CL and RH have their own separate page + register ("ನನ್ನ CL / RH ವಹಿ"); the general leave forms list the other types only
-const LEAVE_TYPES_GEN=LEAVE_TYPES.filter(t=>!/^(CL|RH)\b/.test(t));
+// CL, RH and ML have their own separate page + register ("ನನ್ನ CL / RH / ML ವಹಿ"); the general leave forms list the other types only
+const LEAVE_TYPES_GEN=LEAVE_TYPES.filter(t=>!/^(CL|RH|ML)\b/.test(t));
 
 var LEAVE_PREVIEW=null;
 // staff's own "Digitally signed by" stamp, entered automatically when the application is sent to the Principal
@@ -2143,19 +2143,19 @@ function renderClRegister(){
       ${pend.map(l=>`<tr style="background:#fffbe6;"><td>⏳</td><td>${fmtDate(l.fromDate)}</td><td>${fmtDate(l.toDate)}</td><td></td><td>(${l.days})</td><td>—</td><td style="font-size:11px;">${esc(l.appNo||'')}<br>${esc(l.reason||'')}</td><td style="font-size:11px;">Principal ಅನುಮೋದನೆ ಬಾಕಿ</td><td></td></tr>`).join('')}
       </tbody></table></div></div>`; };
   document.getElementById('content').innerHTML=`
-    <div class="page-head"><h2>📅 CL / RH ರಜೆ ಅರ್ಜಿ & ವಹಿ</h2>
-    <div style="margin:4px 0 8px;"><button class="btn btn-sm btn-outline" onclick="navigate('leavemgmt')">📋 ಇತರ ರಜೆ (HPL / ML / MatL) ಮತ್ತು ಎಲ್ಲಾ ಅರ್ಜಿಗಳು →</button></div>
+    <div class="page-head"><h2>📅 CL / RH / ML ರಜೆ ಅರ್ಜಿ & ವಹಿ</h2>
+    <div style="margin:4px 0 8px;"><button class="btn btn-sm btn-outline" onclick="navigate('leavemgmt')">📋 ಇತರ ರಜೆ (HPL / MatL) ಮತ್ತು ಎಲ್ಲಾ ಅರ್ಜಿಗಳು →</button></div>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
       <label style="font-size:12px;">ವರ್ಷ: <select onchange="clrSet('y',this.value)">${yrs.map(y=>`<option ${y===year?'selected':''}>${y}</option>`).join('')}</select></label>
       ${viewer?`<label style="font-size:12px;">ಸಿಬ್ಬಂದಿ: <select onchange="clrSet('s',this.value)">${STAFF.filter(x=>x.role!=='admin').map(x=>`<option value="${esc(x.hrmsId)}" ${x.hrmsId===h?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>`:''}
       <b style="font-size:13px;">${esc(st.name||'')}</b> <span class="small-muted">${esc(st.desig||'')}</span>
     </div>
-    <div class="cards-grid">${card('CL')}${card('RH')}</div>
-    ${mine&&year===String(now)?`<div class="panel"><h3>➕ CL / RH ರಜೆ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ</h3>
+    <div class="cards-grid">${card('CL')}${card('RH')}${card('ML')}</div>
+    ${mine&&year===String(now)?`<div class="panel"><h3>➕ CL / RH / ML ರಜೆ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ</h3>
       <div class="form-grid">
         <div class="field"><label>ರಜೆ ಪ್ರಕಾರ <span class="req-star">*</span></label>
-          <select id="clr_type" onchange="clrCheckBal()"><option value="CL">CL (Casual Leave)</option><option value="RH">RH (Restricted Holiday)</option></select></div>
+          <select id="clr_type" onchange="clrCheckBal()"><option value="CL">CL (Casual Leave)</option><option value="RH">RH (Restricted Holiday)</option><option value="ML">ML (Medical Leave)</option></select></div>
         <div class="field"><label>ಪ್ರಾರಂಭ ದಿನಾಂಕ <span class="req-star">*</span></label><input type="date" id="clr_from" value="${today}" onchange="clrCalcDays()"></div>
         <div class="field"><label>ಅಂತ್ಯ ದಿನಾಂಕ <span class="req-star">*</span></label><input type="date" id="clr_to" value="${today}" onchange="clrCalcDays()"></div>
         <div class="field"><label>ದಿನಗಳು</label><input id="clr_days" value="1" readonly style="background:var(--surface-2);font-weight:700;"><div id="clr_info" style="font-size:11px;margin-top:3px;"></div></div>
@@ -2164,7 +2164,7 @@ function renderClRegister(){
       </div>
       <div class="form-actions"><button class="btn btn-gold" onclick="clrPreview()">👁 Preview & ⬇ PDF</button><button class="btn btn-primary" onclick="clrApply()">📤 Principal ಗೆ ಕಳುಹಿಸಿ</button></div>
       <div id="clrPreviewWrap"></div></div>`:''}
-    ${table('CL')}${table('RH')}`;
+    ${table('CL')}${table('RH')}${table('ML')}`;
   if(mine) clrCheckBal();
 }
 
@@ -2177,7 +2177,7 @@ function renderLeaveStaffReg(){
   const year=String(LSR_YEAR||new Date().getFullYear());
   if(!LSR_MON) LSR_MON=String(new Date().getMonth()+1).padStart(2,'0');
   const isP=CURRENT_USER.role==='principal';
-  const tabs=[['reg','📒 ರಜೆ ಅರ್ಜಿಗಳ ವಹಿ'],['CL','📅 CL ಮಾಸಿಕ ವರದಿ'],['RH','📅 RH ಮಾಸಿಕ ವರದಿ']];
+  const tabs=[['reg','📒 ರಜೆ ಅರ್ಜಿಗಳ ವಹಿ'],['CL','📅 CL ಮಾಸಿಕ ವರದಿ'],['RH','📅 RH ಮಾಸಿಕ ವರದಿ'],['ML','📅 ML ಮಾಸಿಕ ವರದಿ']];
   const yrs=Array.from(new Set([String(new Date().getFullYear())].concat((DB.leaveApplications||[]).map(l=>String(l.fromDate||'').slice(0,4)).filter(Boolean)))).sort().reverse();
   const mnames=['ಜನವರಿ','ಫೆಬ್ರವರಿ','ಮಾರ್ಚ್','ಏಪ್ರಿಲ್','ಮೇ','ಜೂನ್','ಜುಲೈ','ಆಗಸ್ಟ್','ಸೆಪ್ಟೆಂಬರ್','ಅಕ್ಟೋಬರ್','ನವೆಂಬರ್','ಡಿಸೆಂಬರ್'];
   let body='';
