@@ -297,6 +297,10 @@ html body.reg-printing > *:not(#regHost), html body.reg-printing > #app{display:
 .reg-sg{display:flex;margin-top:8px;}
 .reg-ft{position:absolute;left:9mm;right:9mm;bottom:5mm;display:flex;justify-content:space-between;font-size:8pt;}
 @media print{ body.reg-printing .reg-sheet{page-break-after:auto;} }
+@page regport{size:A4 portrait;margin:0}
+@page regland{size:A4 landscape;margin:0}
+body.reg-printing:not(.reg-land) .reg-wrap{page:regport;}
+body.reg-printing.reg-land .reg-wrap{page:regland;}
 @page pcx{size:A4;margin:0}
 body.pcx-printing{background:#fff!important;}
 html body.pcx-printing > *:not(#pcxHost), html body.pcx-printing > #app{display:none!important;}
