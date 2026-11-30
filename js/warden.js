@@ -436,8 +436,8 @@ function renderHostelItems(){
 
     <div class="panel"><h3>📋 ಸ್ಟಾಕ್ ರಿಜಿಸ್ಟರ್</h3>
       <div class="table-wrap"><table><thead><tr><th>ಕ್ರ</th><th>ವಿವರ (Details)</th><th>ಬಿಲ್ ಸಂ.</th><th>ದಿನಾಂಕ</th><th>ಬಂದ ಪ್ರಮಾಣ</th></tr></thead>
-      <tbody>${DB.hostelStock.slice().reverse().map((r,i)=>{
-        return `<tr><td>${DB.hostelStock.length-i}</td><td>${esc(r.item)}</td><td>${esc(r.billNo||'—')}</td><td>${fmtDate(r.date)}</td><td>${r.qty}</td></tr>`;
+      <tbody>${DB.hostelStock.map((r,i)=>{
+        return `<tr><td>${i+1}</td><td>${esc(r.item)}</td><td>${esc(r.billNo||'—')}</td><td>${fmtDate(r.date)}</td><td>${r.qty}</td></tr>`;
       }).join('') || '<tr class="empty-row"><td colspan="5">ದಾಖಲೆ ಇಲ್ಲ.</td></tr>'}
       </tbody></table>
       <div class="form-actions"><button class="btn btn-gold" onclick="hostelStockPrint()">🖨️ PDF Print (Sl No / Details / Bill No / Date / Received Qty)</button></div>
@@ -445,8 +445,8 @@ function renderHostelItems(){
 
     <div class="panel"><h3>📋 ವಿತರಣೆ ರಿಜಿಸ್ಟರ್ (Classwise)</h3>
       <div class="table-wrap"><table><thead><tr><th>ಕ್ರ</th><th>ದಿನಾಂಕ</th><th>ವಸ್ತು</th><th>ತರಗತಿ (Class)</th><th>ಸ್ವೀಕರಿಸಿದವರ ವಿವರ</th><th>ಪ್ರಮಾಣ</th><th>ಸಹಿ</th></tr></thead>
-      <tbody>${DB.hostelIssue.slice().reverse().map((r,i)=>`<tr>
-        <td>${DB.hostelIssue.length-i}</td>
+      <tbody>${DB.hostelIssue.map((r,i)=>`<tr>
+        <td>${i+1}</td>
         <td>${fmtDate(r.date)}</td><td>${esc(r.item)}</td><td>${esc(r.className||hostelClassFromRecipient(r.recipient))}</td><td>${esc(r.recipient)}</td><td>${r.qty}</td><td>—</td>
       </tr>`).join('') || '<tr class="empty-row"><td colspan="7">ದಾಖಲೆ ಇಲ್ಲ.</td></tr>'}
       </tbody></table>
@@ -537,10 +537,12 @@ function hostelClassFromRecipient(text){
   return '—';
 }
 
-// ===== Hostel Items — PDF print registers (KREIS letterhead, A4 portrait) =====
+// ===== Hostel Items — PDF print registers (KREIS letterhead, A4 portrait, paginated) =====
 function hostelStockPrint(){
-  const rows=DB.hostelStock.slice().reverse();
-  const html=`<div class="reg-wrap"><div class="reg-sheet reg-port"><div class="reg-body">
+  const rows=DB.hostelStock.map((r,i)=>({...r, sl:i+1}));
+  if(!rows.length){ showToast('⚠ ಮುದ್ರಿಸಲು ಯಾವುದೇ ಸ್ಟಾಕ್ ನಮೂದು ಇಲ್ಲ'); return; }
+  const PER=24; const chunks=[]; for(let i=0;i<rows.length;i+=PER) chunks.push(rows.slice(i,i+PER));
+  const html='<div class="reg-wrap">'+chunks.map((ch,ci)=>`<div class="reg-sheet reg-port" style="${ci<chunks.length-1?'page-break-after:always;':''}"><div class="reg-body">
     ${regHead('ವಸತಿ ವಸ್ತು ಸ್ಟಾಕ್ ಸ್ವೀಕೃತಿ ವಹಿ (Hostel Items — Stock Receipt Register)','ಮುದ್ರಿತ ದಿನಾಂಕ: '+fmtDate(todayStr()))}
     <table class="reg-tb" style="table-layout:auto;margin-top:10px;font-size:10pt;">
       <thead><tr>
@@ -550,26 +552,27 @@ function hostelStockPrint(){
         <th style="width:14%">ದಿನಾಂಕ<br>(Date)</th>
         <th style="width:16%">ಬಂದ ಪ್ರಮಾಣ<br>(Received Qty)</th>
       </tr></thead>
-      <tbody>${rows.length?rows.map((r,i)=>`<tr>
-        <td>${rows.length-i}</td>
+      <tbody>${ch.map(r=>`<tr>
+        <td>${r.sl}</td>
         <td style="text-align:left;">${esc(r.item)}</td>
         <td>${esc(r.billNo||'—')}</td>
         <td>${fmtDate(r.date)}</td>
         <td>${r.qty}</td>
-      </tr>`).join(''):'<tr><td colspan="5">ದಾಖಲೆ ಇಲ್ಲ.</td></tr>'}</tbody>
+      </tr>`).join('')}</tbody>
     </table>
-    <div class="reg-sg" style="margin-top:34px;display:flex;justify-content:space-between;font-size:10.5pt;">
+    ${ci===chunks.length-1?`<div class="reg-sg" style="margin-top:34px;display:flex;justify-content:space-between;font-size:10.5pt;">
       <div>ವಾರ್ಡನ್ (ಪ್ರಭಾರ) ಸಹಿ: ___________________</div>
       <div>ಪ್ರಾಂಶುಪಾಲರ ಸಹಿ: ___________________</div>
-    </div>
-    ${regFoot(1,1)}
-  </div></div></div>`;
+    </div>`:''}
+  </div>${regFoot(ci+1,chunks.length)}</div>`).join('')+'</div>';
   regPrint(html,false);
 }
 
 function hostelIssuePrint(){
-  const rows=DB.hostelIssue.slice().reverse();
-  const html=`<div class="reg-wrap"><div class="reg-sheet reg-port"><div class="reg-body">
+  const rows=DB.hostelIssue.map((r,i)=>({...r, sl:i+1}));
+  if(!rows.length){ showToast('⚠ ಮುದ್ರಿಸಲು ಯಾವುದೇ ವಿತರಣೆ ನಮೂದು ಇಲ್ಲ'); return; }
+  const PER=20; const chunks=[]; for(let i=0;i<rows.length;i+=PER) chunks.push(rows.slice(i,i+PER));
+  const html='<div class="reg-wrap">'+chunks.map((ch,ci)=>`<div class="reg-sheet reg-port" style="${ci<chunks.length-1?'page-break-after:always;':''}"><div class="reg-body">
     ${regHead('ವಸತಿ ವಸ್ತು ವಿತರಣೆ ವಹಿ — ತರಗತಿವಾರು (Hostel Items — Classwise Issue Register)','ಮುದ್ರಿತ ದಿನಾಂಕ: '+fmtDate(todayStr()))}
     <table class="reg-tb" style="table-layout:auto;margin-top:10px;font-size:9pt;">
       <thead><tr>
@@ -581,22 +584,21 @@ function hostelIssuePrint(){
         <th style="width:8%">ಪ್ರಮಾಣ<br>(Qty)</th>
         <th style="width:17%">ಸಹಿ<br>(Signature)</th>
       </tr></thead>
-      <tbody>${rows.length?rows.map((r,i)=>`<tr>
-        <td>${rows.length-i}</td>
+      <tbody>${ch.map(r=>`<tr>
+        <td>${r.sl}</td>
         <td>${fmtDate(r.date)}</td>
         <td style="text-align:left;">${esc(r.item)}</td>
         <td>${esc(r.className||hostelClassFromRecipient(r.recipient))}</td>
         <td style="text-align:left;">${esc(r.recipient)}</td>
         <td>${r.qty}</td>
         <td>&nbsp;</td>
-      </tr>`).join(''):'<tr><td colspan="7">ದಾಖಲೆ ಇಲ್ಲ.</td></tr>'}</tbody>
+      </tr>`).join('')}</tbody>
     </table>
-    <div class="reg-sg" style="margin-top:34px;display:flex;justify-content:space-between;font-size:10.5pt;">
+    ${ci===chunks.length-1?`<div class="reg-sg" style="margin-top:34px;display:flex;justify-content:space-between;font-size:10.5pt;">
       <div>ವಾರ್ಡನ್ (ಪ್ರಭಾರ) ಸಹಿ: ___________________</div>
       <div>ಪ್ರಾಂಶುಪಾಲರ ಸಹಿ: ___________________</div>
-    </div>
-    ${regFoot(1,1)}
-  </div></div></div>`;
+    </div>`:''}
+  </div>${regFoot(ci+1,chunks.length)}</div>`).join('')+'</div>';
   regPrint(html,false);
 }
 
