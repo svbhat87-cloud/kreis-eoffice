@@ -113,4 +113,126 @@ function alumniBackToNewForm(){
   document.getElementById('alumniPreviewView').style.display='none';
 }
 
+// ===== FDA/Principal — Alumni Registrations list (view / Excel / A4 Landscape PDF print) =====
+function renderAlumniReg(){
+  const rows=(DB.alumni||[]).slice().sort((a,b)=>(b.submittedTs||0)-(a.submittedTs||0));
+  document.getElementById('content').innerHTML=`
+    <div class="page-head"><h2>🎓 ಹಳೆ ವಿದ್ಯಾರ್ಥಿಗಳ ನೋಂದಣಿ ಪಟ್ಟಿ (Alumni Registrations)</h2>
+    <div class="desc">ಸಾರ್ವಜನಿಕ ಅರ್ಜಿ ಫಾರ್ಮ್‌ನಿಂದ ಸಲ್ಲಿಸಿದ ಎಲ್ಲಾ ಹಳೆ ವಿದ್ಯಾರ್ಥಿಗಳ ನೋಂದಣಿ ಅರ್ಜಿಗಳು (ಒಟ್ಟು ${rows.length})</div></div>
+    <div class="panel">
+      <div class="form-actions" style="margin-bottom:10px;">
+        <button class="btn btn-primary" onclick="alumniExportExcel()">📊 Excel ಡೌನ್‌ಲೋಡ್</button>
+        <button class="btn btn-gold" onclick="alumniPrintAll()">🖨️ PDF Print — ಎಲ್ಲಾ ಪಟ್ಟಿ (A4 Landscape)</button>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>ಕ್ರ</th><th>ಅರ್ಜಿ ಸಂ.</th><th>ದಿನಾಂಕ</th><th>ಹೆಸರು</th><th>ತಂದೆಯ ಹೆಸರು</th><th>ಮೊಬೈಲ್</th><th>ಸ್ಥಿತಿ</th><th>Action</th></tr></thead>
+      <tbody>${rows.map((r,i)=>`<tr>
+        <td>${i+1}</td><td>${esc(r.appNo)}</td><td>${fmtDate(r.submittedAt)}</td><td>${esc(r.name)}</td><td>${esc(r.father)}</td><td>${esc(r.mobile)}</td><td>${esc(r.status)}</td>
+        <td style="white-space:nowrap;"><button class="btn btn-sm btn-outline" onclick="alumniViewOne('${r.id}')">👁 View</button> <button class="btn btn-sm btn-gold" onclick="alumniPrintOne('${r.id}')">🖨️ Print</button></td>
+      </tr>`).join('') || '<tr class="empty-row"><td colspan="8">ಯಾವುದೇ ನೋಂದಣಿ ಇಲ್ಲ.</td></tr>'}
+      </tbody></table></div>
+    </div>
+    <div id="alumniRegViewWrap"></div>`;
+}
+
+function alumniViewOne(id){
+  const r=(DB.alumni||[]).find(x=>x.id===id); if(!r) return;
+  const wrap=document.getElementById('alumniRegViewWrap');
+  let html='<div class="panel"><h3>👁 ಅರ್ಜಿ ಸಂ. '+esc(r.appNo)+' — '+esc(r.name)+'</h3>';
+  html+=alumniPreviewRow('ಹೆಸರು',r.name)+alumniPreviewRow('ತಂದೆಯ ಹೆಸರು',r.father)+alumniPreviewRow('ತಾಯಿಯ ಹೆಸರು',r.mother);
+  html+=alumniPreviewRow('ಲಿಂಗ',r.gender)+alumniPreviewRow('ಜನ್ಮ ದಿನಾಂಕ',fmtDate(r.dob))+alumniPreviewRow('ಆಧಾರ್ ಸಂಖ್ಯೆ',r.aadhar);
+  html+=alumniPreviewRow('SATS ಸಂಖ್ಯೆ',r.sats)+alumniPreviewRow('ದಾಖಲಾದ ವರ್ಷ',r.admyear)+alumniPreviewRow('10ನೇ ಉತ್ತೀರ್ಣ ವರ್ಷ',r.passyear);
+  html+=alumniPreviewRow('SSLC ನೋಂದಣಿ ಸಂಖ್ಯೆ',r.sslcno)+alumniPreviewRow('SSLC %/ಗ್ರೇಡ್',r.sslcpct)+alumniPreviewRow('ತರಗತಿ ಶಿಕ್ಷಕರು',r.classteacher);
+  html+=alumniPreviewRow('ವಿಳಾಸ',r.address)+alumniPreviewRow('ಮೊಬೈಲ್',r.mobile)+alumniPreviewRow('ವಾಟ್ಸಾಪ್',r.whatsapp)+alumniPreviewRow('ಇ-ಮೇಲ್',r.email);
+  html+=alumniPreviewRow('ಪ್ರಸ್ತುತ ವಿದ್ಯಾರ್ಹತೆ',r.qualification)+alumniPreviewRow('ಕಾಲೇಜು/ಸಂಸ್ಥೆ',r.college)+alumniPreviewRow('ಕೋರ್ಸ್/ಪದವಿ',r.course)+alumniPreviewRow('ಪದವಿ ಪೂರ್ಣ ವರ್ಷ',r.gradyear);
+  html+=alumniPreviewRow('ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ',r.status);
+  if(r.status!=='ವಿದ್ಯಾರ್ಥಿ'){ html+=alumniPreviewRow('ಹುದ್ದೆ',r.designation)+alumniPreviewRow('ಸಂಸ್ಥೆ',r.orgname)+alumniPreviewRow('ಕಾರ್ಯಸ್ಥಳ',r.worklocation); }
+  html+=alumniPreviewRow('ಸಂಘದ ಸದಸ್ಯತ್ವ ಆಸಕ್ತಿ',r.assoc)+alumniPreviewRow('ಕಾರ್ಯಕ್ರಮ ಭಾಗವಹಿಸುವಿಕೆ',r.event);
+  if(r.suggestion) html+=alumniPreviewRow('ಸಲಹೆ',r.suggestion);
+  html+=alumniPreviewRow('ಸ್ಥಳ',r.place)+alumniPreviewRow('ಸಲ್ಲಿಸಿದ ದಿನಾಂಕ',fmtDate(r.submittedAt));
+  html+='</div>';
+  wrap.innerHTML=html;
+  wrap.scrollIntoView({behavior:'smooth'});
+}
+
+function alumniExportExcel(){
+  if(typeof XLSX==='undefined'){ showToast('⚠ Excel library ಲೋಡ್ ಆಗಿಲ್ಲ'); return; }
+  const rows=(DB.alumni||[]).slice().sort((a,b)=>(a.submittedTs||0)-(b.submittedTs||0));
+  if(!rows.length){ showToast('⚠ Download ಮಾಡಲು ಯಾವುದೇ ನೋಂದಣಿ ಇಲ್ಲ'); return; }
+  const header=['Sl.','ಅರ್ಜಿ ಸಂ.','ಸಲ್ಲಿಸಿದ ದಿನಾಂಕ','ಹೆಸರು','ತಂದೆಯ ಹೆಸರು','ತಾಯಿಯ ಹೆಸರು','ಲಿಂಗ','ಜನ್ಮ ದಿನಾಂಕ','ಆಧಾರ್ ಸಂಖ್ಯೆ',
+    'SATS ಸಂಖ್ಯೆ','ದಾಖಲಾದ ವರ್ಷ','10ನೇ ಉತ್ತೀರ್ಣ ವರ್ಷ','SSLC ನೋಂದಣಿ ಸಂಖ್ಯೆ','SSLC %/ಗ್ರೇಡ್','ತರಗತಿ ಶಿಕ್ಷಕರು',
+    'ವಿಳಾಸ','ಮೊಬೈಲ್','ವಾಟ್ಸಾಪ್','ಇ-ಮೇಲ್','ಪ್ರಸ್ತುತ ವಿದ್ಯಾರ್ಹತೆ','ಕಾಲೇಜು/ಸಂಸ್ಥೆ','ಕೋರ್ಸ್/ಪದವಿ','ಪದವಿ ಪೂರ್ಣ ವರ್ಷ',
+    'ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ','ಹುದ್ದೆ','ಸಂಸ್ಥೆ','ಕಾರ್ಯಸ್ಥಳ','ಸಂಘದ ಸದಸ್ಯತ್ವ','ಕಾರ್ಯಕ್ರಮ ಭಾಗವಹಿಸುವಿಕೆ','ಸಲಹೆ','ಸ್ಥಳ'];
+  const dataRows=rows.map((r,i)=>[
+    i+1, r.appNo, r.submittedAt, r.name, r.father, r.mother, r.gender, r.dob, r.aadhar,
+    r.sats, r.admyear, r.passyear, r.sslcno, r.sslcpct, r.classteacher,
+    r.address, r.mobile, r.whatsapp, r.email, r.qualification, r.college, r.course, r.gradyear,
+    r.status, r.designation, r.orgname, r.worklocation, r.assoc, r.event, r.suggestion, r.place
+  ]);
+  const wb=XLSX.utils.book_new();
+  const ws=XLSX.utils.aoa_to_sheet([
+    ['ಕರ್ನಾಟಕ ವಸತಿ ಶಿಕ್ಷಣ ಸಂಸ್ಥೆಗಳ ಸಂಘ (KREIS) — ಮೊರಾರ್ಜಿ ದೇಸಾಯಿ ವಸತಿ ಶಾಲೆ, ಶೇಡಬರಿ, ಭಟ್ಕಳ (BC-265) — ಹಳೆ ವಿದ್ಯಾರ್ಥಿಗಳ ನೋಂದಣಿ'],
+    [], header, ...dataRows
+  ]);
+  ws['!cols']=header.map(()=>({wch:18}));
+  XLSX.utils.book_append_sheet(wb,ws,'Alumni');
+  XLSX.writeFile(wb,'Alumni_Registrations_'+todayStr()+'.xlsx');
+  showToast('✅ Excel Download ಆಯಿತು');
+}
+
+function alumniPrintAll(){
+  const rows=(DB.alumni||[]).slice().sort((a,b)=>(a.submittedTs||0)-(b.submittedTs||0)).map((r,i)=>({...r, sl:i+1}));
+  if(!rows.length){ showToast('⚠ ಮುದ್ರಿಸಲು ಯಾವುದೇ ನೋಂದಣಿ ಇಲ್ಲ'); return; }
+  const PER=22; const chunks=[]; for(let i=0;i<rows.length;i+=PER) chunks.push(rows.slice(i,i+PER));
+  const html='<style>.al-tb th,.al-tb td{padding:4px 5px!important;}</style><div class="reg-wrap">'+chunks.map((ch,ci)=>`<div class="reg-sheet" style="${ci<chunks.length-1?'page-break-after:always;':''}"><div class="reg-body">
+    ${regHead('ಹಳೆ ವಿದ್ಯಾರ್ಥಿಗಳ ನೋಂದಣಿ ಪಟ್ಟಿ (Alumni Registration List)','ಮುದ್ರಿತ ದಿನಾಂಕ: '+fmtDate(todayStr()))}
+    <table class="reg-tb al-tb" style="table-layout:auto;margin-top:10px;font-size:8.5pt;">
+      <thead><tr>
+        <th style="width:4%">ಕ್ರ</th><th style="width:7%">ಅರ್ಜಿ ಸಂ.</th><th style="width:8%">ದಿನಾಂಕ</th>
+        <th>ಹೆಸರು</th><th>ತಂದೆಯ ಹೆಸರು</th><th style="width:9%">ಮೊಬೈಲ್</th>
+        <th style="width:8%">ದಾಖಲಾದ ವರ್ಷ</th><th style="width:8%">10ನೇ ಉತ್ತೀರ್ಣ ವರ್ಷ</th><th>ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ</th><th>ಕಾಲೇಜು/ಉದ್ಯೋಗ</th>
+      </tr></thead>
+      <tbody>${ch.map(r=>`<tr>
+        <td>${r.sl}</td><td>${esc(r.appNo)}</td><td>${fmtDate(r.submittedAt)}</td>
+        <td style="text-align:left;">${esc(r.name)}</td><td style="text-align:left;">${esc(r.father)}</td><td>${esc(r.mobile)}</td>
+        <td>${esc(r.admyear)}</td><td>${esc(r.passyear)}</td><td>${esc(r.status)}</td>
+        <td style="text-align:left;">${esc(r.status==='ವಿದ್ಯಾರ್ಥಿ'?(r.college||'—'):(r.orgname||'—'))}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+  </div>${regFoot(ci+1,chunks.length)}</div>`).join('')+'</div>';
+  regPrint(html,true);
+}
+
+function alumniPrintOne(id){
+  const r=(DB.alumni||[]).find(x=>x.id===id); if(!r) return;
+  const rows=[
+    ['ಹೆಸರು',r.name,'ತಂದೆಯ ಹೆಸರು',r.father],
+    ['ತಾಯಿಯ ಹೆಸರು',r.mother,'ಲಿಂಗ',r.gender],
+    ['ಜನ್ಮ ದಿನಾಂಕ',fmtDate(r.dob),'ಆಧಾರ್ ಸಂಖ್ಯೆ',r.aadhar||'—'],
+    ['SATS ಸಂಖ್ಯೆ',r.sats||'—','ದಾಖಲಾದ ವರ್ಷ',r.admyear],
+    ['10ನೇ ಉತ್ತೀರ್ಣ ವರ್ಷ',r.passyear,'SSLC ನೋಂದಣಿ ಸಂಖ್ಯೆ',r.sslcno],
+    ['SSLC %/ಗ್ರೇಡ್',r.sslcpct,'ತರಗತಿ ಶಿಕ್ಷಕರು',r.classteacher||'—'],
+    ['ಮೊಬೈಲ್',r.mobile,'ವಾಟ್ಸಾಪ್',r.whatsapp||'—'],
+    ['ಇ-ಮೇಲ್',r.email||'—','ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ',r.status],
+    ['ಪ್ರಸ್ತುತ ವಿದ್ಯಾರ್ಹತೆ',r.qualification||'—','ಕಾಲೇಜು/ಸಂಸ್ಥೆ',r.college||'—'],
+    ['ಕೋರ್ಸ್/ಪದವಿ',r.course||'—','ಪದವಿ ಪೂರ್ಣ ವರ್ಷ',r.gradyear||'—'],
+    ['ಹುದ್ದೆ',r.designation||'—','ಸಂಸ್ಥೆ',r.orgname||'—'],
+    ['ಕಾರ್ಯಸ್ಥಳ',r.worklocation||'—','ಸಂಘದ ಸದಸ್ಯತ್ವ',r.assoc],
+    ['ಕಾರ್ಯಕ್ರಮ ಭಾಗವಹಿಸುವಿಕೆ',r.event,'ವಿಳಾಸ',r.address],
+  ];
+  const html=`<div class="reg-wrap"><div class="reg-sheet"><div class="reg-body">
+    ${regHead('ಹಳೆ ವಿದ್ಯಾರ್ಥಿಗಳ ನೋಂದಣಿ ಅರ್ಜಿ (Alumni Registration — App No. '+esc(r.appNo)+')','ಸಲ್ಲಿಸಿದ ದಿನಾಂಕ: '+fmtDate(r.submittedAt))}
+    <table class="reg-tb" style="table-layout:fixed;margin-top:10px;font-size:10pt;">
+      <tbody>${rows.map(row=>`<tr><td style="width:18%;font-weight:600;text-align:left;">${esc(row[0])}</td><td style="width:32%;text-align:left;">${esc(row[1])}</td><td style="width:18%;font-weight:600;text-align:left;">${esc(row[2])}</td><td style="width:32%;text-align:left;">${esc(row[3])}</td></tr>`).join('')}
+      ${r.suggestion?`<tr><td style="font-weight:600;text-align:left;">ಸಲಹೆ</td><td colspan="3" style="text-align:left;">${esc(r.suggestion)}</td></tr>`:''}
+      </tbody>
+    </table>
+    <div class="reg-sg" style="margin-top:34px;display:flex;justify-content:space-between;font-size:10.5pt;">
+      <div>ಸ್ಥಳ: ${esc(r.place)}</div>
+      <div>ಹಳೆ ವಿದ್ಯಾರ್ಥಿಯ ಸಹಿ: ___________________</div>
+    </div>
+    ${regFoot(1,1)}
+  </div></div></div>`;
+  regPrint(html,true);
+}
+
 ;(window.__LOADED=window.__LOADED||[]).push('alumni');

@@ -1333,6 +1333,7 @@ const NAV=[
    {key:'docissue', label:'ದಾಖಲಾತಿ ವಿತರಣಾ ವಹಿ', ic:'📒', roles:['fda','principal']},
    {key:'tcissued', label:'TC ನೀಡಿದ ವಿದ್ಯಾರ್ಥಿಗಳು', ic:'🚪', roles:['fda','principal']},
    {key:'certimport', label:'📥 ಪ್ರಮಾಣ ಪತ್ರ Upload (Offline Excel)', ic:'⬆️', roles:['fda']},
+   {key:'alumnireg', label:'ಹಳೆ ವಿದ್ಯಾರ್ಥಿಗಳ ನೋಂದಣಿ ಪಟ್ಟಿ (Alumni Registrations)', ic:'🎓', roles:['fda','principal']},
  ]},
  {group:'ವಾರ್ಡನ್ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ (Warden)', items:[
    {key:'fooddash', label:'ಆಹಾರ ಸಾಮಗ್ರಿ & ದರ ನಿರ್ವಹಣೆ', ic:'🍱', roles:['warden','principal']},
@@ -1415,6 +1416,7 @@ function navigate(page){
     fdamessagecentre:renderFDAMessageCentre,
     markscard:renderMarksCard, pcsign:renderPCSign, docissue:renderDocIssue, certimport:renderCertImport, studentexport:renderStudentExport, stucerts:renderStuCerts, newadmission:renderNewAdmission, tcissued:renderTCIssued,
     sctc:renderSCTC, sctcsign:renderSCTCSign,
+    alumnireg:renderAlumniReg,
     fooddash:renderFoodDash, foodindent:renderFoodIndent, foodissue:renderFoodIssue, foodmonthly:renderFoodMonthly, hostelitreg:renderHostelItems,
     parentsmtg:()=>renderMeetingReg('parents'), staffmtg:()=>renderMeetingReg('staff'), mtgsign:renderMtgSign,
     wardencharge:renderWardenCharge,
