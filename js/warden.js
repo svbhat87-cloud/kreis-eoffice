@@ -477,7 +477,7 @@ function renderHostelItems(){
       <div class="table-wrap"><table><thead><tr><th>ಕ್ರ</th><th>ದಿನಾಂಕ</th><th>ವಸ್ತು</th><th>ತರಗತಿ (Class)</th><th>ಸ್ವೀಕರಿಸಿದವರ ವಿವರ</th><th>ಪ್ರಮಾಣ</th><th>ಸಹಿ</th><th>Action</th></tr></thead>
       <tbody>${filteredIssue.map((r,i)=>`<tr>
         <td>${i+1}</td>
-        <td>${fmtDate(r.date)}</td><td>${esc(r.item)}</td><td>${esc(r.className||hostelClassFromRecipient(r.recipient))}</td><td>${esc(r.recipient)}</td><td>${r.qty}</td><td>—</td>
+        <td>${fmtDate(r.date)}</td><td>${esc(r.item)}</td><td>${esc(r.className||hostelClassFromRecipient(r.recipient))}</td><td>${esc(hostelRecipientDisplay(r.recipient))}</td><td>${r.qty}</td><td>—</td>
         <td><button class="btn btn-sm btn-red" onclick="deleteHostelIssueEntry('${r.id}')">🗑️</button></td>
       </tr>`).join('') || '<tr class="empty-row"><td colspan="8">ದಾಖಲೆ ಇಲ್ಲ.</td></tr>'}
       </tbody></table>
@@ -616,6 +616,12 @@ function hostelClassFromRecipient(text){
   return '—';
 }
 
+// ಸ್ವೀಕರಿಸಿದವರ ವಿವರ ತೋರಿಸುವಾಗ ಕೊನೆಯ ಆವರಣ "(6ನೇ, ADM-59)" ತೆಗೆದು ಕೇವಲ ಹೆಸರು ತೋರಿಸಿ — ತರಗತಿ ಈಗಾಗಲೇ ಪ್ರತ್ಯೇಕ ಕಾಲಂನಲ್ಲಿ ಇದೆ
+function hostelRecipientDisplay(text){
+  if(!text) return '—';
+  return text.replace(/\s*\([^()]*\)\s*$/,'').trim() || text;
+}
+
 // ===== Hostel Items — PDF print registers (KREIS letterhead, A4 portrait, paginated) =====
 function hostelStockPrint(){
   const rows=DB.hostelStock.map((r,i)=>({...r, sl:i+1}));
@@ -673,7 +679,7 @@ function hostelIssuePrint(){
         <td>${fmtDate(r.date)}</td>
         <td style="text-align:left;">${esc(r.item)}</td>
         <td>${esc(r.className||hostelClassFromRecipient(r.recipient))}</td>
-        <td style="text-align:left;">${esc(r.recipient)}</td>
+        <td style="text-align:left;">${esc(hostelRecipientDisplay(r.recipient))}</td>
         <td>${r.qty}</td>
         <td>&nbsp;</td>
       </tr>`).join('')}</tbody>
