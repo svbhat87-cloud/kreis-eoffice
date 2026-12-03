@@ -124,11 +124,19 @@ function renderAlumniReg(){
         <button class="btn btn-primary" onclick="alumniExportExcel()">📊 Excel ಡೌನ್‌ಲೋಡ್</button>
         <button class="btn btn-gold" onclick="alumniPrintAll()">🖨️ PDF Print — ಎಲ್ಲಾ ಪಟ್ಟಿ (A4 Landscape)</button>
       </div>
-      <div class="table-wrap"><table><thead><tr><th>ಕ್ರ</th><th>ಅರ್ಜಿ ಸಂ.</th><th>ದಿನಾಂಕ</th><th>ಹೆಸರು</th><th>ತಂದೆಯ ಹೆಸರು</th><th>ಮೊಬೈಲ್</th><th>ಸ್ಥಿತಿ</th><th>Action</th></tr></thead>
+      <div class="table-wrap"><table><thead><tr>
+        <th>ಕ್ರ</th><th>ಅರ್ಜಿ ಸಂ.</th><th>ಸಲ್ಲಿಸಿದ ದಿನಾಂಕ</th><th>ಹೆಸರು</th><th>ತಂದೆಯ ಹೆಸರು</th><th>ತಾಯಿಯ ಹೆಸರು</th><th>ಲಿಂಗ</th><th>ಜನ್ಮ ದಿನಾಂಕ</th><th>ಆಧಾರ್ ಸಂಖ್ಯೆ</th>
+        <th>SATS ಸಂಖ್ಯೆ</th><th>ದಾಖಲಾದ ವರ್ಷ</th><th>10ನೇ ಉತ್ತೀರ್ಣ ವರ್ಷ</th><th>SSLC ನೋಂದಣಿ ಸಂಖ್ಯೆ</th><th>SSLC %/ಗ್ರೇಡ್</th><th>ತರಗತಿ ಶಿಕ್ಷಕರು</th>
+        <th>ವಿಳಾಸ</th><th>ಮೊಬೈಲ್</th><th>ವಾಟ್ಸಾಪ್</th><th>ಇ-ಮೇಲ್</th><th>ಪ್ರಸ್ತುತ ವಿದ್ಯಾರ್ಹತೆ</th><th>ಕಾಲೇಜು/ಸಂಸ್ಥೆ</th><th>ಕೋರ್ಸ್/ಪದವಿ</th><th>ಪದವಿ ಪೂರ್ಣ ವರ್ಷ</th>
+        <th>ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ</th><th>ಹುದ್ದೆ</th><th>ಸಂಸ್ಥೆ</th><th>ಕಾರ್ಯಸ್ಥಳ</th><th>ಸಂಘದ ಸದಸ್ಯತ್ವ</th><th>ಕಾರ್ಯಕ್ರಮ ಭಾಗವಹಿಸುವಿಕೆ</th><th>ಸಲಹೆ</th><th>ಸ್ಥಳ</th>
+        <th>Action</th></tr></thead>
       <tbody>${rows.map((r,i)=>`<tr>
-        <td>${i+1}</td><td>${esc(r.appNo)}</td><td>${fmtDate(r.submittedAt)}</td><td>${esc(r.name)}</td><td>${esc(r.father)}</td><td>${esc(r.mobile)}</td><td>${esc(r.status)}</td>
+        <td>${i+1}</td><td>${esc(r.appNo)}</td><td>${fmtDate(r.submittedAt)}</td><td>${esc(r.name)}</td><td>${esc(r.father)}</td><td>${esc(r.mother)}</td><td>${esc(r.gender)}</td><td>${fmtDate(r.dob)}</td><td>${esc(r.aadhar)}</td>
+        <td>${esc(r.sats)}</td><td>${esc(r.admyear)}</td><td>${esc(r.passyear)}</td><td>${esc(r.sslcno)}</td><td>${esc(r.sslcpct)}</td><td>${esc(r.classteacher)}</td>
+        <td>${esc(r.address)}</td><td>${esc(r.mobile)}</td><td>${esc(r.whatsapp)}</td><td>${esc(r.email)}</td><td>${esc(r.qualification)}</td><td>${esc(r.college)}</td><td>${esc(r.course)}</td><td>${esc(r.gradyear)}</td>
+        <td>${esc(r.status)}</td><td>${esc(r.designation)}</td><td>${esc(r.orgname)}</td><td>${esc(r.worklocation)}</td><td>${esc(r.assoc)}</td><td>${esc(r.event)}</td><td>${esc(r.suggestion)}</td><td>${esc(r.place)}</td>
         <td style="white-space:nowrap;"><button class="btn btn-sm btn-outline" onclick="alumniViewOne('${r.id}')">👁 View</button> <button class="btn btn-sm btn-gold" onclick="alumniPrintOne('${r.id}')">🖨️ Print</button></td>
-      </tr>`).join('') || '<tr class="empty-row"><td colspan="8">ಯಾವುದೇ ನೋಂದಣಿ ಇಲ್ಲ.</td></tr>'}
+      </tr>`).join('') || '<tr class="empty-row"><td colspan="30">ಯಾವುದೇ ನೋಂದಣಿ ಇಲ್ಲ.</td></tr>'}
       </tbody></table></div>
     </div>
     <div id="alumniRegViewWrap"></div>`;
