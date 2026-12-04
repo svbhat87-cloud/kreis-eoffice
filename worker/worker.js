@@ -82,9 +82,12 @@ const SESSION_TTL = 12 * 3600;
 const PROOF_TTL = 300;
 const COOLDOWN = 30;       // ಒಂದೇ ಮೊಬೈಲ್+ಉದ್ದೇಶಕ್ಕೆ ಎರಡು OTP ನಡುವೆ ಸೆಕೆಂಡ್
 const MOBILE_RE = /^[6-9]\d{9}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // ಉದ್ದೇಶ -> ದಿನಕ್ಕೆ ಒಂದು ಮೊಬೈಲ್‌ಗೆ ಗರಿಷ್ಠ OTP
 const OTP_LIMITS = { login: 8, verify_doc: 2, parent_marks: 5, sign: 80, batch: 40, cl_submit: 30, approve: 80 };
 const PUBLIC_PURPOSES = ['login', 'verify_doc', 'parent_marks']; // ಕ್ಯಾಪ್ಚಾ ಬೇಕು
+const EMAIL_OTP_DAILY_CAP = 5;     // ಒಂದು ಇ-ಮೇಲ್‌ಗೆ ದಿನಕ್ಕೆ ಗರಿಷ್ಠ OTP
+const EMAIL_OTP_IP_CAP = 60;       // ಒಂದು IP ಗೆ ದಿನಕ್ಕೆ ಗರಿಷ್ಠ OTP
 let OTP_READY = false;
 
 const te = new TextEncoder();
@@ -122,6 +125,9 @@ async function otpEnsure(env) {
     s('CREATE INDEX IF NOT EXISTS otp_log_d ON otp_log (day)'),
     s('CREATE TABLE IF NOT EXISTS login_log (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT, name TEXT, ip TEXT, ts INTEGER, ok INTEGER)'),
     s('CREATE INDEX IF NOT EXISTS login_log_n ON login_log (name, ts)'),
+    s('CREATE TABLE IF NOT EXISTS email_otp (id TEXT PRIMARY KEY, email TEXT, hash TEXT, exp INTEGER, tries INTEGER DEFAULT 0, used INTEGER DEFAULT 0)'),
+    s('CREATE TABLE IF NOT EXISTS email_otp_log (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT, email TEXT, ip TEXT, ts INTEGER)'),
+    s('CREATE INDEX IF NOT EXISTS email_otp_log_e ON email_otp_log (day, email)'),
   ]);
   OTP_READY = true;
 }
@@ -323,6 +329,87 @@ async function whatsappRoute(request, url, env, H, path) {
   return reply({ error: 'not found' }, 404, H);
 }
 
+// ======================= ಇ-ಮೇಲ್ OTP (Brevo API) =======================
+// Secrets (Worker > Settings > Variables and Secrets): BREVO_API_KEY (ಕಡ್ಡಾಯ)
+// ಐಚ್ಛಿಕ: BREVO_SENDER_EMAIL (ಡೀಫಾಲ್ಟ್ mdrsbhatkal@gmail.com — Brevo ನಲ್ಲಿ ಪರಿಶೀಲಿತ ಸೆಂಡರ್ ಆಗಿರಬೇಕು)
+async function sendOtpEmail(env, email, code) {
+  const sender = env.BREVO_SENDER_EMAIL || 'mdrsbhatkal@gmail.com';
+  const body = {
+    sender: { name: 'MDRS ಶೆಡಬರಿ e-Office', email: sender },
+    to: [{ email }],
+    subject: 'ನಿಮ್ಮ ಪರಿಶೀಲನಾ ಕೋಡ್ (OTP) — MDRS ಶೆಡಬರಿ',
+    htmlContent:
+      '<p>ನಿಮ್ಮ ಇ-ಮೇಲ್ ಪರಿಶೀಲನಾ ಕೋಡ್ (OTP):</p>' +
+      '<p style="font-size:24px;font-weight:bold;letter-spacing:4px;">' + code + '</p>' +
+      '<p>ಇದು 5 ನಿಮಿಷಗಳ ಕಾಲ ಮಾತ್ರ ಮಾನ್ಯ. ಈ ಕೋಡ್ ಅನ್ನು ಯಾರೊಂದಿಗೂ ಹಂಚಿಕೊಳ್ಳಬೇಡಿ.</p>' +
+      '<p>- MDRS ಶೆಡಬರಿ e-Office</p>',
+  };
+  const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.message || ('HTTP ' + r.status)); throw e; }
+}
+
+async function emailOtpRoute(request, url, env, H, path) {
+  if (!env.OTP_SECRET) return reply({ ok: false, error: 'OTP ಸೇವೆ ಸಿದ್ಧವಾಗಿಲ್ಲ', code: 'not_configured' }, 503, H);
+  if (!env.BREVO_API_KEY) return reply({ ok: false, error: 'ಇ-ಮೇಲ್ ಸೇವೆ ಸಿದ್ಧವಾಗಿಲ್ಲ', code: 'not_configured' }, 503, H);
+  await otpEnsure(env);
+  const t = nowS(), day = istDay();
+  if (request.method !== 'POST') return reply({ error: 'not found' }, 404, H);
+  let b; try { b = await request.json(); } catch (e) { return reply({ ok: false, error: 'bad request' }, 400, H); }
+  if (!b || typeof b !== 'object') return reply({ ok: false, error: 'bad request' }, 400, H);
+
+  if (path === '/api/email-otp/send') {
+    const email = String(b.email || '').trim().toLowerCase().slice(0, 120);
+    if (!EMAIL_RE.test(email)) return reply({ ok: false, error: 'ಮಾನ್ಯ ಇ-ಮೇಲ್ ವಿಳಾಸ ನಮೂದಿಸಿ', code: 'bad_email' }, 400, H);
+
+    const cid = String(b.cid || ''), cans = String(b.cans || '').trim();
+    const crow = cid ? await env.DB.prepare('SELECT ans, exp, used FROM otp_captcha WHERE id = ?').bind(cid).first() : null;
+    if (crow) await env.DB.prepare('UPDATE otp_captcha SET used = 1 WHERE id = ?').bind(cid).run(); // ಒಮ್ಮೆ ಮಾತ್ರ
+    if (!crow || crow.used || crow.exp < t || crow.ans !== cans) return reply({ ok: false, error: 'ಕ್ಯಾಪ್ಚಾ ತಪ್ಪಾಗಿದೆ. ಹೊಸ ಚಿತ್ರ ನೋಡಿ ಮತ್ತೆ ನಮೂದಿಸಿ', code: 'bad_captcha' }, 400, H);
+
+    const ip = request.headers.get('CF-Connecting-IP') || 'x';
+    const cnt = async (q, ...a) => ((await env.DB.prepare(q).bind(...a).first()) || {}).n || 0;
+    if (await cnt('SELECT COUNT(*) AS n FROM email_otp_log WHERE email = ? AND ts > ?', email, t - COOLDOWN))
+      return reply({ ok: false, error: 'ಸ್ವಲ್ಪ ಸಮಯ ಕಾಯಿರಿ (30 ಸೆಕೆಂಡ್) ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ', code: 'cooldown' }, 429, H);
+    if (await cnt('SELECT COUNT(*) AS n FROM email_otp_log WHERE day = ? AND email = ?', day, email) >= EMAIL_OTP_DAILY_CAP)
+      return reply({ ok: false, error: 'ಇಂದಿನ OTP ಮಿತಿ ಮುಗಿದಿದೆ. ನಾಳೆ ಪ್ರಯತ್ನಿಸಿ', code: 'daily_limit' }, 429, H);
+    if (await cnt('SELECT COUNT(*) AS n FROM email_otp_log WHERE day = ? AND ip = ?', day, ip) >= EMAIL_OTP_IP_CAP)
+      return reply({ ok: false, error: 'ಈ ನೆಟ್‌ವರ್ಕ್‌ನಿಂದ ಹೆಚ್ಚು ವಿನಂತಿಗಳು. ನಂತರ ಪ್ರಯತ್ನಿಸಿ', code: 'ip_limit' }, 429, H);
+
+    const code = String(rnd(1000000)).padStart(6, '0'), oid = crypto.randomUUID();
+    const hash = await sha256(env.OTP_SECRET + ':email:' + oid + ':' + code);
+    const lg = await env.DB.prepare('INSERT INTO email_otp_log (day, email, ip, ts) VALUES (?, ?, ?, ?)').bind(day, email, ip, t).run();
+    await env.DB.prepare('INSERT INTO email_otp (id, email, hash, exp) VALUES (?, ?, ?, ?)').bind(oid, email, hash, t + OTP_TTL).run();
+    if (env.OTP_DRY_RUN === '1') return reply({ ok: true, oid, expires_in: OTP_TTL, dev_code: code }, 200, H);
+    try { await sendOtpEmail(env, email, code); }
+    catch (e) {
+      await env.DB.batch([env.DB.prepare('DELETE FROM email_otp WHERE id = ?').bind(oid), env.DB.prepare('DELETE FROM email_otp_log WHERE id = ?').bind(lg.meta.last_row_id)]);
+      console.error('email otp send failed', e.message);
+      return reply({ ok: false, error: 'ಇ-ಮೇಲ್ OTP ಕಳುಹಿಸಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ', code: 'send_failed', detail: env.OTP_DEBUG === '1' ? e.message : undefined }, 502, H);
+    }
+    return reply({ ok: true, oid, expires_in: OTP_TTL }, 200, H);
+  }
+
+  if (path === '/api/email-otp/verify') {
+    const oid = String(b.oid || ''), code = String(b.code || '').trim();
+    if (!oid || !/^\d{6}$/.test(code)) return reply({ ok: false, error: '6 ಅಂಕಿಯ OTP ನಮೂದಿಸಿ', code: 'bad_code' }, 400, H);
+    const row = await env.DB.prepare('SELECT email, hash, exp, tries, used FROM email_otp WHERE id = ?').bind(oid).first();
+    if (!row || row.used || row.exp < t) return reply({ ok: false, error: 'OTP ಅವಧಿ ಮುಗಿದಿದೆ. ಹೊಸ OTP ಪಡೆಯಿರಿ', code: 'expired' }, 400, H);
+    if (row.tries >= 3) return reply({ ok: false, error: 'ತುಂಬಾ ತಪ್ಪು ಪ್ರಯತ್ನಗಳು. ಹೊಸ OTP ಪಡೆಯಿರಿ', code: 'too_many' }, 429, H);
+    await env.DB.prepare('UPDATE email_otp SET tries = tries + 1 WHERE id = ?').bind(oid).run();
+    if (row.hash !== await sha256(env.OTP_SECRET + ':email:' + oid + ':' + code)) return reply({ ok: false, error: 'OTP ತಪ್ಪಾಗಿದೆ', code: 'wrong', left: 2 - row.tries }, 400, H);
+    const done = await env.DB.prepare('UPDATE email_otp SET used = 1 WHERE id = ? AND used = 0').bind(oid).run();
+    if (!done.meta.changes) return reply({ ok: false, error: 'OTP ಈಗಾಗಲೇ ಬಳಕೆಯಾಗಿದೆ', code: 'used' }, 400, H);
+    return reply({ ok: true, email: row.email }, 200, H);
+  }
+
+  return reply({ error: 'not found' }, 404, H);
+}
+
 async function otpRoute(request, url, env, H, path) {
   if (!env.OTP_SECRET) return reply({ ok: false, error: 'OTP ಸೇವೆ ಸಿದ್ಧವಾಗಿಲ್ಲ', code: 'not_configured' }, 503, H);
   await otpEnsure(env);
@@ -423,6 +510,7 @@ export default {
     try {
       if (path.startsWith('/api/session/')) return await sessionRoute(request, url, env, H, path);
       if (path.startsWith('/api/otp/')) return await otpRoute(request, url, env, H, path);
+      if (path.startsWith('/api/email-otp/')) return await emailOtpRoute(request, url, env, H, path);
       if (path.startsWith('/api/whatsapp/')) return await whatsappRoute(request, url, env, H, path);
       if (request.method === 'GET') {
         if (path === '/' || path === '/api/ping') return reply({ ok: true, store: 'cloudflare-d1', now: new Date().toISOString() }, 200, H);

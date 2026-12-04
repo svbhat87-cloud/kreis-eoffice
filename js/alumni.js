@@ -8,6 +8,89 @@ function openAlumniNewTab(){
   window.open(base+'#alumni','_blank','noopener');
 }
 
+/* ===== ಇ-ಮೇಲ್ OTP ಪರಿಶೀಲನೆ (Alumni ನೋಂದಣಿ ಫಾರ್ಮ್) ===== */
+let AL_EMAIL_CID='', AL_EMAIL_OID='', AL_EMAIL_VERIFIED_FOR='';
+const AL_EMAIL_RE=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function alCfGet(path){
+  try{
+    const base=(typeof CF_API==='string'?CF_API:'').replace(/\/+$/,'');
+    const r=await fetch(base+path+'?_='+Date.now());
+    let j={}; try{ j=await r.json(); }catch(e){}
+    if(!r.ok) return Object.assign({ok:false},j);
+    return j;
+  }catch(e){ return {ok:false,error:String((e&&e.message)||e)}; }
+}
+
+function alumniEmailChanged(){
+  const email=document.getElementById('al_email').value.trim();
+  if(AL_EMAIL_VERIFIED_FOR && AL_EMAIL_VERIFIED_FOR!==email){
+    AL_EMAIL_VERIFIED_FOR='';
+    document.getElementById('al_email_verified_badge').style.display='none';
+    document.getElementById('al_email_otp_btn').style.display='';
+    document.getElementById('al_email_otp_box').style.display='none';
+  }
+}
+
+async function alumniOpenEmailOtp(){
+  const email=document.getElementById('al_email').value.trim();
+  if(!AL_EMAIL_RE.test(email)){ showToast('⚠ ಮೊದಲು ಮಾನ್ಯ ಇ-ಮೇಲ್ ವಿಳಾಸ ನಮೂದಿಸಿ'); return; }
+  document.getElementById('al_email_otp_box').style.display='';
+  document.getElementById('al_email_captcha_stage').style.display='';
+  document.getElementById('al_email_code_stage').style.display='none';
+  document.getElementById('al_email_otp_msg').textContent='';
+  await alumniLoadEmailCaptcha();
+}
+
+async function alumniLoadEmailCaptcha(){
+  const img=document.getElementById('al_email_captcha_img');
+  const r=await alCfGet('/api/otp/captcha');
+  if(!r.ok){ document.getElementById('al_email_otp_msg').textContent='⚠ ಕ್ಯಾಪ್ಚಾ ಲೋಡ್ ಆಗಲಿಲ್ಲ, ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ'; return; }
+  AL_EMAIL_CID=r.cid;
+  img.src='data:image/svg+xml;utf8,'+encodeURIComponent(r.svg);
+  document.getElementById('al_email_captcha_ans').value='';
+}
+
+async function alumniSendEmailOtp(){
+  const email=document.getElementById('al_email').value.trim();
+  const cans=document.getElementById('al_email_captcha_ans').value.trim();
+  const msg=document.getElementById('al_email_otp_msg');
+  if(!AL_EMAIL_RE.test(email)){ showToast('⚠ ಮಾನ್ಯ ಇ-ಮೇಲ್ ವಿಳಾಸ ನಮೂದಿಸಿ'); return; }
+  if(!cans){ showToast('⚠ ಕ್ಯಾಪ್ಚಾ ಅಂಕಿ ನಮೂದಿಸಿ'); return; }
+  msg.textContent='ಕಳುಹಿಸುತ್ತಿದ್ದೇವೆ...';
+  const r=await cfSessionCall('/api/email-otp/send',{email,cid:AL_EMAIL_CID,cans});
+  if(!r.ok){
+    msg.textContent='⚠ '+(r.error||'ಕಳುಹಿಸಲು ವಿಫಲ');
+    if(r.code==='bad_captcha') await alumniLoadEmailCaptcha();
+    return;
+  }
+  AL_EMAIL_OID=r.oid;
+  document.getElementById('al_email_captcha_stage').style.display='none';
+  document.getElementById('al_email_code_stage').style.display='';
+  msg.textContent='✅ OTP ಕಳುಹಿಸಲಾಗಿದೆ — ನಿಮ್ಮ ಇ-ಮೇಲ್ ಇನ್‌ಬಾಕ್ಸ್ ನೋಡಿ (5 ನಿಮಿಷ ಮಾನ್ಯ)';
+}
+
+async function alumniResendEmailOtp(){
+  document.getElementById('al_email_code_stage').style.display='none';
+  document.getElementById('al_email_captcha_stage').style.display='';
+  document.getElementById('al_email_otp_msg').textContent='';
+  await alumniLoadEmailCaptcha();
+}
+
+async function alumniVerifyEmailOtp(){
+  const code=document.getElementById('al_email_otp_code').value.trim();
+  const msg=document.getElementById('al_email_otp_msg');
+  if(!/^\d{6}$/.test(code)){ showToast('⚠ 6 ಅಂಕಿಯ OTP ನಮೂದಿಸಿ'); return; }
+  const r=await cfSessionCall('/api/email-otp/verify',{oid:AL_EMAIL_OID,code});
+  if(!r.ok){ msg.textContent='⚠ '+(r.error||'ಪರಿಶೀಲನೆ ವಿಫಲ'); return; }
+  AL_EMAIL_VERIFIED_FOR=document.getElementById('al_email').value.trim();
+  document.getElementById('al_email_otp_box').style.display='none';
+  document.getElementById('al_email_otp_btn').style.display='none';
+  document.getElementById('al_email_verified_badge').style.display='';
+  msg.textContent='';
+  showToast('✅ ಇ-ಮೇಲ್ ಪರಿಶೀಲಿಸಲಾಗಿದೆ');
+}
+
 function alumniResetForm(){
   ['al_name','al_father','al_mother','al_gender','al_dob','al_aadhar','al_sats','al_admyear','al_passyear',
    'al_sslcno','al_sslcpct','al_classteacher','al_address','al_mobile','al_whatsapp','al_email',
@@ -15,6 +98,10 @@ function alumniResetForm(){
    'al_worklocation','al_assoc','al_event','al_suggestion','al_place'
   ].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=''; });
   const err=document.getElementById('alumniErr'); if(err) err.textContent='';
+  AL_EMAIL_VERIFIED_FOR=''; AL_EMAIL_CID=''; AL_EMAIL_OID='';
+  const badge=document.getElementById('al_email_verified_badge'); if(badge) badge.style.display='none';
+  const otpBtn=document.getElementById('al_email_otp_btn'); if(otpBtn) otpBtn.style.display='';
+  const otpBox=document.getElementById('al_email_otp_box'); if(otpBox) otpBox.style.display='none';
   alumniStatusChange();
 }
 
@@ -40,6 +127,9 @@ function alumniValidate(){
   ];
   for(const [id,label] of req){ if(!g(id)) return 'ದಯವಿಟ್ಟು "'+label+'" ನಮೂದಿಸಿ.'; }
   if(!/^\d{10}$/.test(g('al_mobile'))) return 'ಮೊಬೈಲ್ ಸಂಖ್ಯೆ 10 ಅಂಕಿ ಇರಬೇಕು.';
+  if(!g('al_email')) return 'ದಯವಿಟ್ಟು "ಇ-ಮೇಲ್ ವಿಳಾಸ" ನಮೂದಿಸಿ.';
+  if(!AL_EMAIL_RE.test(g('al_email'))) return 'ಮಾನ್ಯ ಇ-ಮೇಲ್ ವಿಳಾಸ ನಮೂದಿಸಿ.';
+  if(AL_EMAIL_VERIFIED_FOR!==g('al_email')) return 'ದಯವಿಟ್ಟು ಇ-ಮೇಲ್ ವಿಳಾಸವನ್ನು OTP ಮೂಲಕ ಪರಿಶೀಲಿಸಿ (📧 ಇ-ಮೇಲ್ ಪರಿಶೀಲಿಸಿ ಬಟನ್ ಒತ್ತಿ).';
   if(g('al_whatsapp') && !/^\d{10}$/.test(g('al_whatsapp'))) return 'ವಾಟ್ಸಾಪ್ ಸಂಖ್ಯೆ 10 ಅಂಕಿ ಇರಬೇಕು.';
   if(g('al_aadhar') && !/^\d{12}$/.test(g('al_aadhar'))) return 'ಆಧಾರ್ ಸಂಖ್ಯೆ 12 ಅಂಕಿ ಇರಬೇಕು (ಅಥವಾ ಖಾಲಿ ಬಿಡಿ).';
   const status=g('al_status');
