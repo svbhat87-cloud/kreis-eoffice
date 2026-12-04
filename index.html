@@ -6,7 +6,7 @@
 <title>KREIS e-Office — ಮೊರಾರ್ಜಿ ದೇಸಾಯಿ ವಸತಿ ಶಾಲೆ, ಭಟ್ಕಳ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Kannada:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="css/app.css?v=20261204c">
+<link rel="stylesheet" href="css/app.css?v=20261204d">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://www.google.com/recaptcha/api.js" async defer></script>
@@ -307,10 +307,9 @@
       <div class="al-grid">
         <div class="field"><label>SATS ಸಂಖ್ಯೆ (Not mandatory)</label><input id="al_sats"></div>
         <div class="field"><label>ಶಾಲೆಗೆ ದಾಖಲಾದ ವರ್ಷ <span class="req-star">*</span></label><input id="al_admyear" placeholder="ಉದಾ: 2018"></div>
-        <div class="field"><label>10ನೇ ತರಗತಿ ಉತ್ತೀರ್ಣರಾದ ವರ್ಷ <span class="req-star">*</span></label><input id="al_passyear" placeholder="ಉದಾ: 2023"></div>
-        <div class="field"><label>SSLC ನೋಂದಣಿ ಸಂಖ್ಯೆ <span class="req-star">*</span></label><input id="al_sslcno"></div>
-        <div class="field"><label>SSLC ಅಂಕಗಳ ಶೇಕಡಾವಾರು / ಗ್ರೇಡ್ <span class="req-star">*</span></label><input id="al_sslcpct"></div>
-        <div class="field"><label>ತರಗತಿ ಶಿಕ್ಷಕರ ಹೆಸರು (ಗೊತ್ತಿದ್ದಲ್ಲಿ)</label><input id="al_classteacher"></div>
+        <div class="field"><label>ಯಾವ ತರಗತಿಯಲ್ಲಿ ದಾಖಲಾತಿ <span class="req-star">*</span></label>
+          <select id="al_admclass"><option value="">— ಆಯ್ಕೆಮಾಡಿ —</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></div>
+        <div class="field"><label>ಶಾಲೆಯಿಂದ ವರ್ಗವಾಗಿ ಹೋದ ವರ್ಷ <span class="req-star">*</span></label><input id="al_passyear" placeholder="ಉದಾ: 2023"></div>
       </div>
 
       <div class="al-sec"><span class="al-sec-num">3</span><span class="al-sec-title">ಪ್ರಸ್ತುತ ಸಂಪರ್ಕದ ವಿವರಗಳು</span><span class="al-sec-line"></span></div>
@@ -464,29 +463,29 @@
 
 
 <!-- KREIS e-Office v35 — code files load in this order -->
-<script src="js/assets.js?v=20261204c"></script>
-<script src="js/core.js?v=20261204c"></script>
-<script src="js/common.js?v=20261204c"></script>
-<script src="js/students-staff.js?v=20261204c"></script>
-<script src="js/stock-assets.js?v=20261204c"></script>
-<script src="js/finance.js?v=20261204c"></script>
-<script src="js/correspondence.js?v=20261204c"></script>
-<script src="js/teacher.js?v=20261204c"></script>
-<script src="js/consolidate.js?v=20261204c"></script>
-<script src="js/attendance-salary.js?v=20261204c"></script>
-<script src="js/administration.js?v=20261204c"></script>
-<script src="js/documents.js?v=20261204c"></script>
-<script src="js/warden.js?v=20261204c"></script>
-<script src="js/meetings.js?v=20261204c"></script>
-<script src="js/fda.js?v=20261204c"></script>
-<script src="js/principal.js?v=20261204c"></script>
-<script src="js/staff-inbox.js?v=20261204c"></script>
-<script src="js/home.js?v=20261204c"></script>
-<script src="js/training-cert.js?v=20261204c"></script>
-<script src="js/training-materials.js?v=20261204c"></script>
-<script src="js/alumni.js?v=20261204c"></script>
-<script src="js/certimport.js?v=20261204c"></script>
-<script src="js/other.js?v=20261204c"></script>
-<script src="js/main.js?v=20261204c"></script>
+<script src="js/assets.js?v=20261204d"></script>
+<script src="js/core.js?v=20261204d"></script>
+<script src="js/common.js?v=20261204d"></script>
+<script src="js/students-staff.js?v=20261204d"></script>
+<script src="js/stock-assets.js?v=20261204d"></script>
+<script src="js/finance.js?v=20261204d"></script>
+<script src="js/correspondence.js?v=20261204d"></script>
+<script src="js/teacher.js?v=20261204d"></script>
+<script src="js/consolidate.js?v=20261204d"></script>
+<script src="js/attendance-salary.js?v=20261204d"></script>
+<script src="js/administration.js?v=20261204d"></script>
+<script src="js/documents.js?v=20261204d"></script>
+<script src="js/warden.js?v=20261204d"></script>
+<script src="js/meetings.js?v=20261204d"></script>
+<script src="js/fda.js?v=20261204d"></script>
+<script src="js/principal.js?v=20261204d"></script>
+<script src="js/staff-inbox.js?v=20261204d"></script>
+<script src="js/home.js?v=20261204d"></script>
+<script src="js/training-cert.js?v=20261204d"></script>
+<script src="js/training-materials.js?v=20261204d"></script>
+<script src="js/alumni.js?v=20261204d"></script>
+<script src="js/certimport.js?v=20261204d"></script>
+<script src="js/other.js?v=20261204d"></script>
+<script src="js/main.js?v=20261204d"></script>
 </body>
 </html>

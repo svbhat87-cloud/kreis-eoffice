@@ -93,8 +93,8 @@ async function alumniVerifyEmailOtp(){
 }
 
 function alumniResetForm(){
-  ['al_name','al_father','al_mother','al_gender','al_dob','al_aadhar','al_sats','al_admyear','al_passyear',
-   'al_sslcno','al_sslcpct','al_classteacher','al_address','al_mobile','al_whatsapp','al_email',
+  ['al_name','al_father','al_mother','al_gender','al_dob','al_aadhar','al_sats','al_admyear','al_admclass','al_passyear',
+   'al_address','al_mobile','al_whatsapp','al_email',
    'al_qualification','al_college','al_course','al_gradyear','al_status','al_designation','al_orgname',
    'al_worklocation','al_assoc','al_event','al_suggestion','al_place'
   ].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=''; });
@@ -121,8 +121,8 @@ function alumniValidate(){
   const g=id=>document.getElementById(id).value.trim();
   const req=[
     ['al_name','ಹಳೆ ವಿದ್ಯಾರ್ಥಿಯ ಪೂರ್ಣ ಹೆಸರು'],['al_father','ತಂದೆಯ ಹೆಸರು'],['al_mother','ತಾಯಿಯ ಹೆಸರು'],
-    ['al_gender','ಲಿಂಗ'],['al_dob','ಜನ್ಮ ದಿನಾಂಕ'],['al_admyear','ಶಾಲೆಗೆ ದಾಖಲಾದ ವರ್ಷ'],
-    ['al_passyear','10ನೇ ತರಗತಿ ಉತ್ತೀರ್ಣರಾದ ವರ್ಷ'],['al_sslcno','SSLC ನೋಂದಣಿ ಸಂಖ್ಯೆ'],['al_sslcpct','SSLC ಅಂಕಗಳ ಶೇಕಡಾವಾರು / ಗ್ರೇಡ್'],
+    ['al_gender','ಲಿಂಗ'],['al_dob','ಜನ್ಮ ದಿನಾಂಕ'],['al_admyear','ಶಾಲೆಗೆ ದಾಖಲಾದ ವರ್ಷ'],['al_admclass','ಯಾವ ತರಗತಿಯಲ್ಲಿ ದಾಖಲಾತಿ'],
+    ['al_passyear','ಶಾಲೆಯಿಂದ ವರ್ಗವಾಗಿ ಹೋದ ವರ್ಷ'],
     ['al_address','ಪ್ರಸ್ತುತ ವಾಸದ ವಿಳಾಸ'],['al_mobile','ಮೊಬೈಲ್ ಸಂಖ್ಯೆ'],['al_status','ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ'],
     ['al_assoc','ಹಳೆ ವಿದ್ಯಾರ್ಥಿಗಳ ಸಂಘದ ಸದಸ್ಯತ್ವ'],['al_event','ಕಾರ್ಯಕ್ರಮ ಭಾಗವಹಿಸುವಿಕೆ'],['al_place','ಸ್ಥಳ']
   ];
@@ -145,7 +145,7 @@ function alumniCollect(){
   const g=id=>document.getElementById(id).value.trim();
   return {
     name:g('al_name'), father:g('al_father'), mother:g('al_mother'), gender:g('al_gender'), dob:g('al_dob'), aadhar:g('al_aadhar'),
-    sats:g('al_sats'), admyear:g('al_admyear'), passyear:g('al_passyear'), sslcno:g('al_sslcno'), sslcpct:g('al_sslcpct'), classteacher:g('al_classteacher'),
+    sats:g('al_sats'), admyear:g('al_admyear'), admclass:g('al_admclass'), passyear:g('al_passyear'),
     address:g('al_address'), mobile:g('al_mobile'), whatsapp:g('al_whatsapp')||g('al_mobile'), email:g('al_email'),
     qualification:g('al_qualification'), college:g('al_college'), course:g('al_course'), gradyear:g('al_gradyear'),
     status:g('al_status'), designation:g('al_designation'), orgname:g('al_orgname'), worklocation:g('al_worklocation'),
@@ -167,8 +167,7 @@ function alumniPreview(){
   let html='<h4 style="margin:6px 0 10px;">👁 ಪರಿಶೀಲಿಸಿ — ಸಲ್ಲಿಸುವ ಮೊದಲು ಎಲ್ಲಾ ಮಾಹಿತಿ ಸರಿಯಾಗಿದೆಯೇ ಎಂದು ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ:</h4>';
   html+=alumniPreviewRow('ಹೆಸರು',d.name)+alumniPreviewRow('ತಂದೆಯ ಹೆಸರು',d.father)+alumniPreviewRow('ತಾಯಿಯ ಹೆಸರು',d.mother);
   html+=alumniPreviewRow('ಲಿಂಗ',d.gender)+alumniPreviewRow('ಜನ್ಮ ದಿನಾಂಕ',fmtDate?fmtDate(d.dob):d.dob)+alumniPreviewRow('ಆಧಾರ್ ಸಂಖ್ಯೆ',d.aadhar);
-  html+=alumniPreviewRow('SATS ಸಂಖ್ಯೆ',d.sats)+alumniPreviewRow('ದಾಖಲಾದ ವರ್ಷ',d.admyear)+alumniPreviewRow('10ನೇ ಉತ್ತೀರ್ಣ ವರ್ಷ',d.passyear);
-  html+=alumniPreviewRow('SSLC ನೋಂದಣಿ ಸಂಖ್ಯೆ',d.sslcno)+alumniPreviewRow('SSLC %/ಗ್ರೇಡ್',d.sslcpct)+alumniPreviewRow('ತರಗತಿ ಶಿಕ್ಷಕರು',d.classteacher);
+  html+=alumniPreviewRow('SATS ಸಂಖ್ಯೆ',d.sats)+alumniPreviewRow('ದಾಖಲಾದ ವರ್ಷ',d.admyear)+alumniPreviewRow('ಯಾವ ತರಗತಿಯಲ್ಲಿ ದಾಖಲಾತಿ',d.admclass)+alumniPreviewRow('ಶಾಲೆಯಿಂದ ವರ್ಗವಾಗಿ ಹೋದ ವರ್ಷ',d.passyear);
   html+=alumniPreviewRow('ವಿಳಾಸ',d.address)+alumniPreviewRow('ಮೊಬೈಲ್',d.mobile)+alumniPreviewRow('ವಾಟ್ಸಾಪ್',d.whatsapp)+alumniPreviewRow('ಇ-ಮೇಲ್',d.email);
   html+=alumniPreviewRow('ಪ್ರಸ್ತುತ ವಿದ್ಯಾರ್ಹತೆ',d.qualification)+alumniPreviewRow('ಕಾಲೇಜು/ಸಂಸ್ಥೆ',d.college)+alumniPreviewRow('ಕೋರ್ಸ್/ಪದವಿ',d.course)+alumniPreviewRow('ಪದವಿ ಪೂರ್ಣ ವರ್ಷ',d.gradyear);
   html+=alumniPreviewRow('ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ',d.status);
@@ -225,17 +224,17 @@ function renderAlumniReg(){
       </div>
       <div class="table-wrap"><table><thead><tr>
         <th>ಕ್ರ</th><th>ಅರ್ಜಿ ಸಂ.</th><th>ಸಲ್ಲಿಸಿದ ದಿನಾಂಕ</th><th>ಹೆಸರು</th><th>ತಂದೆಯ ಹೆಸರು</th><th>ತಾಯಿಯ ಹೆಸರು</th><th>ಲಿಂಗ</th><th>ಜನ್ಮ ದಿನಾಂಕ</th><th>ಆಧಾರ್ ಸಂಖ್ಯೆ</th>
-        <th>SATS ಸಂಖ್ಯೆ</th><th>ದಾಖಲಾದ ವರ್ಷ</th><th>10ನೇ ಉತ್ತೀರ್ಣ ವರ್ಷ</th><th>SSLC ನೋಂದಣಿ ಸಂಖ್ಯೆ</th><th>SSLC %/ಗ್ರೇಡ್</th><th>ತರಗತಿ ಶಿಕ್ಷಕರು</th>
+        <th>SATS ಸಂಖ್ಯೆ</th><th>ದಾಖಲಾದ ವರ್ಷ</th><th>ಯಾವ ತರಗತಿಯಲ್ಲಿ ದಾಖಲಾತಿ</th><th>ವರ್ಗವಾಗಿ ಹೋದ ವರ್ಷ</th>
         <th>ವಿಳಾಸ</th><th>ಮೊಬೈಲ್</th><th>ವಾಟ್ಸಾಪ್</th><th>ಇ-ಮೇಲ್</th><th>ಪ್ರಸ್ತುತ ವಿದ್ಯಾರ್ಹತೆ</th><th>ಕಾಲೇಜು/ಸಂಸ್ಥೆ</th><th>ಕೋರ್ಸ್/ಪದವಿ</th><th>ಪದವಿ ಪೂರ್ಣ ವರ್ಷ</th>
         <th>ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ</th><th>ಹುದ್ದೆ</th><th>ಸಂಸ್ಥೆ</th><th>ಕಾರ್ಯಸ್ಥಳ</th><th>ಸಂಘದ ಸದಸ್ಯತ್ವ</th><th>ಕಾರ್ಯಕ್ರಮ ಭಾಗವಹಿಸುವಿಕೆ</th><th>ಸಲಹೆ</th><th>ಸ್ಥಳ</th>
         <th>Action</th></tr></thead>
       <tbody>${rows.map((r,i)=>`<tr>
         <td>${i+1}</td><td>${esc(r.appNo)}</td><td>${fmtDate(r.submittedAt)}</td><td>${esc(r.name)}</td><td>${esc(r.father)}</td><td>${esc(r.mother)}</td><td>${esc(r.gender)}</td><td>${fmtDate(r.dob)}</td><td>${esc(r.aadhar)}</td>
-        <td>${esc(r.sats)}</td><td>${esc(r.admyear)}</td><td>${esc(r.passyear)}</td><td>${esc(r.sslcno)}</td><td>${esc(r.sslcpct)}</td><td>${esc(r.classteacher)}</td>
+        <td>${esc(r.sats)}</td><td>${esc(r.admyear)}</td><td>${esc(r.admclass)}</td><td>${esc(r.passyear)}</td>
         <td>${esc(r.address)}</td><td>${esc(r.mobile)}</td><td>${esc(r.whatsapp)}</td><td>${esc(r.email)}</td><td>${esc(r.qualification)}</td><td>${esc(r.college)}</td><td>${esc(r.course)}</td><td>${esc(r.gradyear)}</td>
         <td>${esc(r.status)}</td><td>${esc(r.designation)}</td><td>${esc(r.orgname)}</td><td>${esc(r.worklocation)}</td><td>${esc(r.assoc)}</td><td>${esc(r.event)}</td><td>${esc(r.suggestion)}</td><td>${esc(r.place)}</td>
         <td style="white-space:nowrap;"><button class="btn btn-sm btn-outline" onclick="alumniViewOne('${r.id}')">👁 View</button> <button class="btn btn-sm btn-gold" onclick="alumniPrintOne('${r.id}')">🖨️ Print</button></td>
-      </tr>`).join('') || '<tr class="empty-row"><td colspan="30">ಯಾವುದೇ ನೋಂದಣಿ ಇಲ್ಲ.</td></tr>'}
+      </tr>`).join('') || '<tr class="empty-row"><td colspan="28">ಯಾವುದೇ ನೋಂದಣಿ ಇಲ್ಲ.</td></tr>'}
       </tbody></table></div>
     </div>
     <div id="alumniRegViewWrap"></div>`;
@@ -247,8 +246,7 @@ function alumniViewOne(id){
   let html='<div class="panel"><h3>👁 ಅರ್ಜಿ ಸಂ. '+esc(r.appNo)+' — '+esc(r.name)+'</h3>';
   html+=alumniPreviewRow('ಹೆಸರು',r.name)+alumniPreviewRow('ತಂದೆಯ ಹೆಸರು',r.father)+alumniPreviewRow('ತಾಯಿಯ ಹೆಸರು',r.mother);
   html+=alumniPreviewRow('ಲಿಂಗ',r.gender)+alumniPreviewRow('ಜನ್ಮ ದಿನಾಂಕ',fmtDate(r.dob))+alumniPreviewRow('ಆಧಾರ್ ಸಂಖ್ಯೆ',r.aadhar);
-  html+=alumniPreviewRow('SATS ಸಂಖ್ಯೆ',r.sats)+alumniPreviewRow('ದಾಖಲಾದ ವರ್ಷ',r.admyear)+alumniPreviewRow('10ನೇ ಉತ್ತೀರ್ಣ ವರ್ಷ',r.passyear);
-  html+=alumniPreviewRow('SSLC ನೋಂದಣಿ ಸಂಖ್ಯೆ',r.sslcno)+alumniPreviewRow('SSLC %/ಗ್ರೇಡ್',r.sslcpct)+alumniPreviewRow('ತರಗತಿ ಶಿಕ್ಷಕರು',r.classteacher);
+  html+=alumniPreviewRow('SATS ಸಂಖ್ಯೆ',r.sats)+alumniPreviewRow('ದಾಖಲಾದ ವರ್ಷ',r.admyear)+alumniPreviewRow('ಯಾವ ತರಗತಿಯಲ್ಲಿ ದಾಖಲಾತಿ',r.admclass)+alumniPreviewRow('ಶಾಲೆಯಿಂದ ವರ್ಗವಾಗಿ ಹೋದ ವರ್ಷ',r.passyear);
   html+=alumniPreviewRow('ವಿಳಾಸ',r.address)+alumniPreviewRow('ಮೊಬೈಲ್',r.mobile)+alumniPreviewRow('ವಾಟ್ಸಾಪ್',r.whatsapp)+alumniPreviewRow('ಇ-ಮೇಲ್',r.email);
   html+=alumniPreviewRow('ಪ್ರಸ್ತುತ ವಿದ್ಯಾರ್ಹತೆ',r.qualification)+alumniPreviewRow('ಕಾಲೇಜು/ಸಂಸ್ಥೆ',r.college)+alumniPreviewRow('ಕೋರ್ಸ್/ಪದವಿ',r.course)+alumniPreviewRow('ಪದವಿ ಪೂರ್ಣ ವರ್ಷ',r.gradyear);
   html+=alumniPreviewRow('ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ',r.status);
@@ -266,12 +264,12 @@ function alumniExportExcel(){
   const rows=(DB.alumni||[]).slice().sort((a,b)=>(a.submittedTs||0)-(b.submittedTs||0));
   if(!rows.length){ showToast('⚠ Download ಮಾಡಲು ಯಾವುದೇ ನೋಂದಣಿ ಇಲ್ಲ'); return; }
   const header=['Sl.','ಅರ್ಜಿ ಸಂ.','ಸಲ್ಲಿಸಿದ ದಿನಾಂಕ','ಹೆಸರು','ತಂದೆಯ ಹೆಸರು','ತಾಯಿಯ ಹೆಸರು','ಲಿಂಗ','ಜನ್ಮ ದಿನಾಂಕ','ಆಧಾರ್ ಸಂಖ್ಯೆ',
-    'SATS ಸಂಖ್ಯೆ','ದಾಖಲಾದ ವರ್ಷ','10ನೇ ಉತ್ತೀರ್ಣ ವರ್ಷ','SSLC ನೋಂದಣಿ ಸಂಖ್ಯೆ','SSLC %/ಗ್ರೇಡ್','ತರಗತಿ ಶಿಕ್ಷಕರು',
+    'SATS ಸಂಖ್ಯೆ','ದಾಖಲಾದ ವರ್ಷ','ಯಾವ ತರಗತಿಯಲ್ಲಿ ದಾಖಲಾತಿ','ಶಾಲೆಯಿಂದ ವರ್ಗವಾಗಿ ಹೋದ ವರ್ಷ',
     'ವಿಳಾಸ','ಮೊಬೈಲ್','ವಾಟ್ಸಾಪ್','ಇ-ಮೇಲ್','ಪ್ರಸ್ತುತ ವಿದ್ಯಾರ್ಹತೆ','ಕಾಲೇಜು/ಸಂಸ್ಥೆ','ಕೋರ್ಸ್/ಪದವಿ','ಪದವಿ ಪೂರ್ಣ ವರ್ಷ',
     'ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ','ಹುದ್ದೆ','ಸಂಸ್ಥೆ','ಕಾರ್ಯಸ್ಥಳ','ಸಂಘದ ಸದಸ್ಯತ್ವ','ಕಾರ್ಯಕ್ರಮ ಭಾಗವಹಿಸುವಿಕೆ','ಸಲಹೆ','ಸ್ಥಳ'];
   const dataRows=rows.map((r,i)=>[
     i+1, r.appNo, r.submittedAt, r.name, r.father, r.mother, r.gender, r.dob, r.aadhar,
-    r.sats, r.admyear, r.passyear, r.sslcno, r.sslcpct, r.classteacher,
+    r.sats, r.admyear, r.admclass, r.passyear,
     r.address, r.mobile, r.whatsapp, r.email, r.qualification, r.college, r.course, r.gradyear,
     r.status, r.designation, r.orgname, r.worklocation, r.assoc, r.event, r.suggestion, r.place
   ]);
@@ -296,7 +294,7 @@ function alumniPrintAll(){
       <thead><tr>
         <th style="width:4%">ಕ್ರ</th><th style="width:7%">ಅರ್ಜಿ ಸಂ.</th><th style="width:8%">ದಿನಾಂಕ</th>
         <th>ಹೆಸರು</th><th>ತಂದೆಯ ಹೆಸರು</th><th style="width:9%">ಮೊಬೈಲ್</th>
-        <th style="width:8%">ದಾಖಲಾದ ವರ್ಷ</th><th style="width:8%">10ನೇ ಉತ್ತೀರ್ಣ ವರ್ಷ</th><th>ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ</th><th>ಕಾಲೇಜು/ಉದ್ಯೋಗ</th>
+        <th style="width:8%">ದಾಖಲಾದ ವರ್ಷ</th><th style="width:8%">ವರ್ಗವಾಗಿ ಹೋದ ವರ್ಷ</th><th>ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ</th><th>ಕಾಲೇಜು/ಉದ್ಯೋಗ</th>
       </tr></thead>
       <tbody>${ch.map(r=>`<tr>
         <td>${r.sl}</td><td>${esc(r.appNo)}</td><td>${fmtDate(r.submittedAt)}</td>
@@ -316,8 +314,7 @@ function alumniPrintOne(id){
     ['ತಾಯಿಯ ಹೆಸರು',r.mother,'ಲಿಂಗ',r.gender],
     ['ಜನ್ಮ ದಿನಾಂಕ',fmtDate(r.dob),'ಆಧಾರ್ ಸಂಖ್ಯೆ',r.aadhar||'—'],
     ['SATS ಸಂಖ್ಯೆ',r.sats||'—','ದಾಖಲಾದ ವರ್ಷ',r.admyear],
-    ['10ನೇ ಉತ್ತೀರ್ಣ ವರ್ಷ',r.passyear,'SSLC ನೋಂದಣಿ ಸಂಖ್ಯೆ',r.sslcno],
-    ['SSLC %/ಗ್ರೇಡ್',r.sslcpct,'ತರಗತಿ ಶಿಕ್ಷಕರು',r.classteacher||'—'],
+    ['ಯಾವ ತರಗತಿಯಲ್ಲಿ ದಾಖಲಾತಿ',r.admclass,'ಶಾಲೆಯಿಂದ ವರ್ಗವಾಗಿ ಹೋದ ವರ್ಷ',r.passyear],
     ['ಮೊಬೈಲ್',r.mobile,'ವಾಟ್ಸಾಪ್',r.whatsapp||'—'],
     ['ಇ-ಮೇಲ್',r.email||'—','ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ',r.status],
     ['ಪ್ರಸ್ತುತ ವಿದ್ಯಾರ್ಹತೆ',r.qualification||'—','ಕಾಲೇಜು/ಸಂಸ್ಥೆ',r.college||'—'],
@@ -349,8 +346,7 @@ function alumniPrintSubmitted(d, appNo){
     ['ತಾಯಿಯ ಹೆಸರು',d.mother,'ಲಿಂಗ',d.gender],
     ['ಜನ್ಮ ದಿನಾಂಕ',fmtDate(d.dob),'ಆಧಾರ್ ಸಂಖ್ಯೆ',d.aadhar||'—'],
     ['SATS ಸಂಖ್ಯೆ',d.sats||'—','ದಾಖಲಾದ ವರ್ಷ',d.admyear],
-    ['10ನೇ ಉತ್ತೀರ್ಣ ವರ್ಷ',d.passyear,'SSLC ನೋಂದಣಿ ಸಂಖ್ಯೆ',d.sslcno],
-    ['SSLC %/ಗ್ರೇಡ್',d.sslcpct,'ತರಗತಿ ಶಿಕ್ಷಕರು',d.classteacher||'—'],
+    ['ಯಾವ ತರಗತಿಯಲ್ಲಿ ದಾಖಲಾತಿ',d.admclass,'ಶಾಲೆಯಿಂದ ವರ್ಗವಾಗಿ ಹೋದ ವರ್ಷ',d.passyear],
     ['ಮೊಬೈಲ್',d.mobile,'ವಾಟ್ಸಾಪ್',d.whatsapp||'—'],
     ['ಇ-ಮೇಲ್',d.email||'—','ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ',d.status],
     ['ಪ್ರಸ್ತುತ ವಿದ್ಯಾರ್ಹತೆ',d.qualification||'—','ಕಾಲೇಜು/ಸಂಸ್ಥೆ',d.college||'—'],

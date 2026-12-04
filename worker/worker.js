@@ -432,14 +432,13 @@ async function alumniSubmitRoute(request, url, env, H) {
   const d = {
     name: alumniClean(b.name, 100), father: alumniClean(b.father, 100), mother: alumniClean(b.mother, 100),
     gender: alumniClean(b.gender, 20), dob: alumniClean(b.dob, 10), aadhar: alumniClean(b.aadhar, 20),
-    sats: alumniClean(b.sats, 30), admyear: alumniClean(b.admyear, 10), passyear: alumniClean(b.passyear, 10),
-    sslcno: alumniClean(b.sslcno, 40), sslcpct: alumniClean(b.sslcpct, 20), classteacher: alumniClean(b.classteacher, 100),
+    sats: alumniClean(b.sats, 30), admyear: alumniClean(b.admyear, 10), admclass: alumniClean(b.admclass, 10), passyear: alumniClean(b.passyear, 10),
     address: alumniClean(b.address, 300), mobile, whatsapp, email,
     qualification: alumniClean(b.qualification, 100), college: alumniClean(b.college, 150), course: alumniClean(b.course, 100), gradyear: alumniClean(b.gradyear, 10),
     status: alumniClean(b.status, 40), designation: alumniClean(b.designation, 100), orgname: alumniClean(b.orgname, 150), worklocation: alumniClean(b.worklocation, 150),
     assoc: alumniClean(b.assoc, 100), event: alumniClean(b.event, 100), suggestion: alumniClean(b.suggestion, 500), place: alumniClean(b.place, 100),
   };
-  const req = ['name', 'father', 'mother', 'gender', 'dob', 'admyear', 'passyear', 'sslcno', 'sslcpct', 'address', 'status', 'assoc', 'event', 'place'];
+  const req = ['name', 'father', 'mother', 'gender', 'dob', 'admyear', 'admclass', 'passyear', 'address', 'status', 'assoc', 'event', 'place'];
   for (const k of req) if (!d[k]) return reply({ ok: false, error: 'ಅಗತ್ಯ ಮಾಹಿತಿ ಕಾಣೆಯಾಗಿದೆ: ' + k, code: 'missing_' + k }, 400, H);
 
   const got = await getData(env, 'mdrs_bc265');
