@@ -202,6 +202,7 @@ async function alumniFinalSubmit(){
   document.getElementById('alumniPreviewView').style.display='none';
   document.getElementById('alumniDoneAppNo').textContent=r.appNo;
   document.getElementById('alumniDoneView').style.display='';
+  try{ alumniPrintSubmitted(d, r.appNo); }catch(e){}
 }
 
 function alumniBackToNewForm(){
@@ -334,6 +335,39 @@ function alumniPrintOne(id){
     </table>
     <div class="reg-sg" style="margin-top:34px;display:flex;justify-content:space-between;font-size:10.5pt;">
       <div>ಸ್ಥಳ: ${esc(r.place)}</div>
+      <div>ಹಳೆ ವಿದ್ಯಾರ್ಥಿಯ ಸಹಿ: ___________________</div>
+    </div>
+    ${regFoot(1,1)}
+  </div></div></div>`;
+  regPrint(html,true);
+}
+
+/* ಸಾರ್ವಜನಿಕ ನೋಂದಣಿ ಫಾರ್ಮ್‌ನಿಂದ — ಸಲ್ಲಿಕೆಯಾದ ತಕ್ಷಣ ಅರ್ಜಿಯ ಪ್ರಿಂಟ್/PDF (ಸ್ಥಳೀಯ DB ಅಗತ್ಯವಿಲ್ಲ) */
+function alumniPrintSubmitted(d, appNo){
+  const rows=[
+    ['ಹೆಸರು',d.name,'ತಂದೆಯ ಹೆಸರು',d.father],
+    ['ತಾಯಿಯ ಹೆಸರು',d.mother,'ಲಿಂಗ',d.gender],
+    ['ಜನ್ಮ ದಿನಾಂಕ',fmtDate(d.dob),'ಆಧಾರ್ ಸಂಖ್ಯೆ',d.aadhar||'—'],
+    ['SATS ಸಂಖ್ಯೆ',d.sats||'—','ದಾಖಲಾದ ವರ್ಷ',d.admyear],
+    ['10ನೇ ಉತ್ತೀರ್ಣ ವರ್ಷ',d.passyear,'SSLC ನೋಂದಣಿ ಸಂಖ್ಯೆ',d.sslcno],
+    ['SSLC %/ಗ್ರೇಡ್',d.sslcpct,'ತರಗತಿ ಶಿಕ್ಷಕರು',d.classteacher||'—'],
+    ['ಮೊಬೈಲ್',d.mobile,'ವಾಟ್ಸಾಪ್',d.whatsapp||'—'],
+    ['ಇ-ಮೇಲ್',d.email||'—','ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ',d.status],
+    ['ಪ್ರಸ್ತುತ ವಿದ್ಯಾರ್ಹತೆ',d.qualification||'—','ಕಾಲೇಜು/ಸಂಸ್ಥೆ',d.college||'—'],
+    ['ಕೋರ್ಸ್/ಪದವಿ',d.course||'—','ಪದವಿ ಪೂರ್ಣ ವರ್ಷ',d.gradyear||'—'],
+    ['ಹುದ್ದೆ',d.designation||'—','ಸಂಸ್ಥೆ',d.orgname||'—'],
+    ['ಕಾರ್ಯಸ್ಥಳ',d.worklocation||'—','ಸಂಘದ ಸದಸ್ಯತ್ವ',d.assoc],
+    ['ಕಾರ್ಯಕ್ರಮ ಭಾಗವಹಿಸುವಿಕೆ',d.event,'ವಿಳಾಸ',d.address],
+  ];
+  const html=`<div class="reg-wrap"><div class="reg-sheet"><div class="reg-body">
+    ${regHead('ಹಳೆ ವಿದ್ಯಾರ್ಥಿಗಳ ನೋಂದಣಿ ಅರ್ಜಿ (Alumni Registration — App No. '+esc(appNo)+')','ಸಲ್ಲಿಸಿದ ದಿನಾಂಕ: '+fmtDate(todayStr()))}
+    <table class="reg-tb" style="table-layout:fixed;margin-top:10px;font-size:10pt;">
+      <tbody>${rows.map(row=>`<tr><td style="width:18%;font-weight:600;text-align:left;">${esc(row[0])}</td><td style="width:32%;text-align:left;">${esc(row[1])}</td><td style="width:18%;font-weight:600;text-align:left;">${esc(row[2])}</td><td style="width:32%;text-align:left;">${esc(row[3])}</td></tr>`).join('')}
+      ${d.suggestion?`<tr><td style="font-weight:600;text-align:left;">ಸಲಹೆ</td><td colspan="3" style="text-align:left;">${esc(d.suggestion)}</td></tr>`:''}
+      </tbody>
+    </table>
+    <div class="reg-sg" style="margin-top:34px;display:flex;justify-content:space-between;font-size:10.5pt;">
+      <div>ಸ್ಥಳ: ${esc(d.place)}</div>
       <div>ಹಳೆ ವಿದ್ಯಾರ್ಥಿಯ ಸಹಿ: ___________________</div>
     </div>
     ${regFoot(1,1)}
