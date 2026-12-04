@@ -190,19 +190,31 @@ function certExtract(q){            // a scanned QR may carry the whole verifica
   try{ if(/^https?:\/\//i.test(q)){ const u=new URL(q); const v=u.searchParams.get('verify')||u.searchParams.get('cert')||u.searchParams.get('no'); if(v) return v.trim(); } }catch(e){}
   return q;
 }
-function doVerify(){
-  const inp=document.getElementById('verifySats'), box=document.getElementById('verifyResult'); if(!box) return;
-  box.innerHTML=certVerifyHtml(inp?inp.value:'');
+// ಲಾಗಿನ್ ಇಲ್ಲದಿದ್ದರೆ: ಹೊಂದುವ ದಾಖಲೆ ಮಾತ್ರ ಸರ್ವರ್‌ನಿಂದ ತಂದು, ತೋರಿಸುವಷ್ಟು ಹೊತ್ತು ಮಾತ್ರ ಬಳಸು
+async function withPublicData(path,body,render){
+  if(SESSION_TOKEN) return render();
+  const r=await cfSessionCall(path,body);
+  if(r&&r.ok){ const saved=DB; DB=Object.assign({},saved,r.data); try{ return render(); } finally{ DB=saved; } }
+  if(r&&r.status===404) return render();     // ಹಳೆಯ Worker: ಮೊದಲಿನಂತೆ
+  return `<div class="verify-card bad">⚠ ${esc((r&&r.error)||'ಸರ್ವರ್ ಸಂಪರ್ಕ ಆಗಲಿಲ್ಲ')}</div>`;
 }
-function checkURLVerification(attempt){
+function certPublicHtml(q){ return withPublicData('/api/public/verify',{q:certExtract(String(q||'').trim())},()=>certVerifyHtml(q)); }
+async function doVerify(){
+  const inp=document.getElementById('verifySats'), box=document.getElementById('verifyResult'); if(!box) return;
+  const q=inp?inp.value:'';
+  if(!q.trim()){ box.innerHTML=certVerifyHtml(q); return; }
+  box.innerHTML='<div class="verify-card">⏳ ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...</div>';
+  box.innerHTML=await certPublicHtml(q);
+}
+async function checkURLVerification(attempt){
   attempt=attempt||0;
   const q=new URLSearchParams(window.location.search).get('verify'); if(!q) return;
   const inp=document.getElementById('verifySats'), box=document.getElementById('verifyResult');
   if(!box){ if(attempt<20) setTimeout(()=>checkURLVerification(attempt+1),400); return; }
   if(inp) inp.value=q;
-  const html=certVerifyHtml(q), found=!/No record found/.test(html);
-  if(found||attempt>=6){ box.innerHTML=html; try{ box.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){} }
-  else { box.innerHTML='<div class="verify-card">⏳ ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...</div>'; setTimeout(()=>checkURLVerification(attempt+1),[1500,2500,3500,5000,7000,9000][attempt]||3000); }
+  box.innerHTML='<div class="verify-card">⏳ ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...</div>';
+  box.innerHTML=await certPublicHtml(q);
+  try{ box.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){}
 }
 
 /* ------------------------------------------------------------------ camera scan (QR + barcode) */

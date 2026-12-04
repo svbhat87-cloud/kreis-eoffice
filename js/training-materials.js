@@ -75,7 +75,8 @@ function attMatPublicOpen(){
    <div style="display:flex;gap:8px;margin-top:6px"><button class="btn btn-green" onclick="attMatFind()">ಮುಂದುವರಿಸಿ</button><button class="btn btn-outline" onclick="document.getElementById('attPubBg').classList.remove('show')">ಮುಚ್ಚಿ</button></div></div>`;
   bg.classList.add('show');
 }
-function attMatFind(){
+async function attMatFind(){
+  if(!SESSION_TOKEN){ const v=document.getElementById('attMQ').value.trim().toLowerCase().replace(/\s+/g,''); if(v) await attPublicLoad(v); }
   const q=document.getElementById('attMQ').value.trim().toLowerCase(), qd=pwDigits(q);
   const rs=attRegs().filter(r=>q&&(r.hrmsId.toLowerCase()===q||(qd.length===10&&r.mobile===qd)));
   if(!rs.length){ document.getElementById('attMR').innerHTML='<div class="verify-card bad">❌ ನೋಂದಣಿ ಕಂಡುಬಂದಿಲ್ಲ. ಮೊದಲು "ತರಬೇತಿಗೆ ನೋಂದಾಯಿಸಿ".</div>'; return; }
@@ -240,7 +241,15 @@ function mvPrintCard(){
   w.document.close(); setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} },400);
 }
 
-function verifyStudentMarks(){
+async function verifyStudentMarks(){
+  const v=i=>document.getElementById(i).value;
+  const sats=normSats(v('mv_sats')), dob=v('mv_dob'), cls=v('mv_class');
+  if(SESSION_TOKEN||!sats||!dob||!cls) return verifyStudentMarksLocal();
+  const err=await withPublicData('/api/public/marks',{sats,dob,className:cls},()=>{ verifyStudentMarksLocal(); return ''; });
+  if(err) document.getElementById('mv_result').innerHTML=err;
+}
+
+function verifyStudentMarksLocal(){
   const sats = normSats(document.getElementById('mv_sats').value);
   const dob = document.getElementById('mv_dob').value;
   const cls = document.getElementById('mv_class').value;

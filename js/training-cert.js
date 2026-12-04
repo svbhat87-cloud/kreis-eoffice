@@ -331,6 +331,15 @@ function attRegSubmit0(editId){
 }
 
 /* ----- public: certificate download by HRMS ID or mobile ----- */
+// ಸಾರ್ವಜನಿಕ: ನಮೂದಿಸಿದ HRMS ID / ಮೊಬೈಲ್‌ಗೆ ಸಂಬಂಧಿಸಿದ ದಾಖಲೆ ಮಾತ್ರ ತರಿಸು
+async function attPublicLoad(q){
+  const r=await cfSessionCall('/api/public/training',{q});
+  if(!r||!r.ok) return false;
+  Object.keys(r.data).forEach(k=>{
+    const m=new Map((DB[k]||[]).map(x=>[x.id,x])); r.data[k].forEach(x=>m.set(x.id,x)); DB[k]=[...m.values()];
+  });
+  return true;
+}
 function attPublicOpen(){
   const bg=attModal('attPubBg');
   bg.innerHTML=`<div class="modal" style="max-width:440px"><h3 style="margin:0 0 6px">🎓 ಹಾಜರಾತಿ ಪ್ರಮಾಣಪತ್ರ ಡೌನ್‌ಲೋಡ್</h3>
@@ -344,7 +353,7 @@ async function attPublicFind(){
   const r=document.getElementById('attPubR'), q=document.getElementById('attPubQ').value.trim().toLowerCase().replace(/\s+/g,''), qd=pwDigits(q);
   if(!q){ r.innerHTML='<div class="verify-card bad">HRMS ID ಅಥವಾ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ.</div>'; return; }
   r.innerHTML='<div style="padding:8px;color:#555">⏳ ಸರ್ವರ್‌ನಿಂದ ಇತ್ತೀಚಿನ ಮಾಹಿತಿ ಪಡೆಯಲಾಗುತ್ತಿದೆ…</div>';
-  let fresh=true; try{ const u=await loadFromSupabase(); if(u){ migrateDB(); } if(CLOUD_STATE==='offline'||navigator.onLine===false) fresh=false; }catch(e){ fresh=false; }
+  let fresh=true; try{ if(SESSION_TOKEN){ const u=await loadFromSupabase(); if(u){ migrateDB(); } } else fresh=await attPublicLoad(q); if(CLOUD_STATE==='offline'||navigator.onLine===false) fresh=false; }catch(e){ fresh=false; }
   const hit=c=>(c.hrmsId&&String(c.hrmsId).toLowerCase().replace(/\s+/g,'')===q)||(qd.length===10&&attMobileOf(c)===qd);
   const all0=attCerts().filter(c=>c.status==='Issued'&&hit(c));
   const mine=all0.filter(c=>c.type!=='ಅತಿಥಿ');

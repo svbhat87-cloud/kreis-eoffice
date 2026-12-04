@@ -293,11 +293,27 @@ function mergeDBInPlace(incoming,keepLocalKeys){
   LAST_IDS=snapIds();
 }
 
+// ಲಾಗಿನ್ ಇಲ್ಲದೆ ಸರ್ವರ್ ಕೊಡುವುದು ಸಾರ್ವಜನಿಕ ಮಾಹಿತಿ ಮಾತ್ರ; ಅದನ್ನು ಪೂರ್ಣ ಡೇಟಾ ಎಂದು ಪರಿಗಣಿಸಬಾರದು
+async function applyPublicView(sb,data){
+  const raw=JSON.stringify(data);
+  if(raw===LAST_SERVER_STR) return false;
+  const pv=await resolveBlobs(sb,data);
+  ['downloads','sitePageBlocks'].forEach(k=>{ if(Array.isArray(pv[k])) DB[k]=pv[k]; });
+  LAST_SERVER_STR=raw; setSyncBadge(true,'synced');
+  return true;
+}
+
+function sessionExpired(){
+  if(!CURRENT_USER) return;
+  doLogout(); showToast('⏳ ಸೆಷನ್ ಮುಗಿದಿದೆ. ಮತ್ತೆ ಲಾಗಿನ್ ಆಗಿ',6000);
+}
+
 async function loadFromSupabase(){
   const sb=getSB(); if(!sb) return false;
   try{
     const {data,error}=await sb.from('school_data').select('data,updated_at').eq('id',SB_ID).maybeSingle();
-    if(error){ console.warn('Supabase load error:',error.message); setSyncBadge(false,'load: '+error.message); return false; }
+    if(error){ console.warn('Supabase load error:',error.message); setSyncBadge(false,'load: '+error.message); if(SESSION_TOKEN&&/HTTP 401/.test(error.message)) sessionExpired(); return false; }
+    if(data&&data.data&&data.data._publicView) return await applyPublicView(sb,data.data);
     // Only overwrite if data has actual content (not empty {})
     if(data&&data.data&&Object.keys(data.data).length>5){
       const raw=JSON.stringify(data.data);
@@ -635,6 +651,7 @@ async function serverChanged(){
 async function fetchServerData(sb){
   const {data,error}=await sb.from('school_data').select('data,updated_at').eq('id',SB_ID).maybeSingle();
   if(error) throw error;
+  if(data&&data.data&&data.data._publicView) throw new Error('ಲಾಗಿನ್ ಅಗತ್ಯ');
   if(!(data&&data.data&&Object.keys(data.data).length>5)) return null;
   LAST_UPDATED_AT=data.updated_at;
   return await resolveBlobs(sb,data.data);
@@ -684,6 +701,7 @@ var PUSHING=false, PUSH_AGAIN=false;
 
 async function pushToServer(){
   const sb=getSB(); if(!sb) return {error:{message:'Supabase not loaded'}};
+  if(!SESSION_TOKEN) return {error:{message:'ಲಾಗಿನ್ ಅಗತ್ಯ'}};   // ಲಾಗಿನ್ ಇಲ್ಲದೆ ಸರ್ವರ್‌ಗೆ ಬರೆಯಲಾಗದು
   if(PUSHING){ PUSH_AGAIN=true; return {error:null,queued:true}; }
   PUSHING=true; setSyncBadge(true,'saving'); const _t0=Date.now();
   let result={error:null};
@@ -910,6 +928,16 @@ async function doLogin(){
     return;
   }
   saveSessionToken(authRes.session);
+  // ಲಾಗಿನ್ ನಂತರ ಪೂರ್ಣ ಡೇಟಾ ತರಿಸು
+  errBox.textContent='⏳ ಡೇಟಾ ಲೋಡ್ ಆಗುತ್ತಿದೆ...'; if(loginBtn) loginBtn.disabled=true;
+  LAST_SERVER_STR=null; LAST_UPDATED_AT=null;
+  try{ await loadFromSupabase(); migrateDB(); }catch(e){ console.warn('Post-login sync failed:',e); }
+  if(loginBtn) loginBtn.disabled=false;
+  if(LAST_UPDATED_AT===null){
+    let once=false; try{ once=!!localStorage.getItem('kreis_synced_once'); }catch(e){}
+    if(!once){ saveSessionToken(null); errBox.style.color=''; errBox.textContent='⚠ ಡೇಟಾ ಲೋಡ್ ಆಗಲಿಲ್ಲ. ಇಂಟರ್ನೆಟ್ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಲಾಗಿನ್ ಆಗಿ'; newLoginCaptcha(); return; }
+  }
+  if(!DB.users) DB.users={};
   const rec=Object.assign({},DB.users[s.name],{mustChange:!!authRes.mustChange});
   DB.users[s.name]=rec;
   // Check warden charge
@@ -939,6 +967,7 @@ function doLogout(){
   clearTimeout(SESSION_OUT_ID);
   CURRENT_USER=null;
   saveSessionToken(null);
+  LAST_SERVER_STR=null; LAST_UPDATED_AT=null;
   try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){}
   document.getElementById('app').classList.remove('show');
   document.getElementById('loginScreen').style.display='flex';
@@ -2650,6 +2679,7 @@ function syncAttendanceFromLeave(leave){
 function init(){
   loadDB(); // Load from localStorage first (instant)
   loadSession();
+  if(CURRENT_USER && !SESSION_TOKEN){ CURRENT_USER=null; try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){} }
   loadHeaderImages();
   setTimeout(checkURLVerification, 500);
   setTimeout(()=>{ try{ if(typeof visitorTrack==='function') visitorTrack(); }catch(e){} }, 2500);
