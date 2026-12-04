@@ -404,10 +404,53 @@ async function emailOtpRoute(request, url, env, H, path) {
     if (row.hash !== await sha256(env.OTP_SECRET + ':email:' + oid + ':' + code)) return reply({ ok: false, error: 'OTP ತಪ್ಪಾಗಿದೆ', code: 'wrong', left: 2 - row.tries }, 400, H);
     const done = await env.DB.prepare('UPDATE email_otp SET used = 1 WHERE id = ? AND used = 0').bind(oid).run();
     if (!done.meta.changes) return reply({ ok: false, error: 'OTP ಈಗಾಗಲೇ ಬಳಕೆಯಾಗಿದೆ', code: 'used' }, 400, H);
-    return reply({ ok: true, email: row.email }, 200, H);
+    const proof = await signToken(env, { e: row.email, exp: t + PROOF_TTL });
+    return reply({ ok: true, email: row.email, proof }, 200, H);
   }
 
   return reply({ error: 'not found' }, 404, H);
+}
+
+// ======================= ಹಳೆ ವಿದ್ಯಾರ್ಥಿ ನೋಂದಣಿ — ಸಾರ್ವಜನಿಕ Submit (ಲಾಗಿನ್ ಇಲ್ಲದೆ, ಆದರೆ ಇ-ಮೇಲ್ OTP proof ಕಡ್ಡಾಯ) =======================
+function alumniClean(v, max) { return String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, max || 200); }
+
+async function alumniSubmitRoute(request, url, env, H) {
+  if (request.method !== 'POST') return reply({ error: 'not found' }, 404, H);
+  if (!env.OTP_SECRET) return reply({ ok: false, error: 'ಸೇವೆ ಸಿದ್ಧವಾಗಿಲ್ಲ', code: 'not_configured' }, 503, H);
+  let b; try { b = await request.json(); } catch (e) { return reply({ ok: false, error: 'bad request' }, 400, H); }
+  if (!b || typeof b !== 'object') return reply({ ok: false, error: 'bad request' }, 400, H);
+
+  const email = alumniClean(b.email, 120).toLowerCase();
+  if (!EMAIL_RE.test(email)) return reply({ ok: false, error: 'ಮಾನ್ಯ ಇ-ಮೇಲ್ ಇಲ್ಲ', code: 'bad_email' }, 400, H);
+  const p = await readToken(env, b.proof);
+  if (!p || (p.e || '').toLowerCase() !== email) return reply({ ok: false, error: 'ಇ-ಮೇಲ್ ಪರಿಶೀಲನೆ (OTP) ಮಾಡಿಲ್ಲ ಅಥವಾ ಅವಧಿ ಮುಗಿದಿದೆ. ಮತ್ತೆ ಇ-ಮೇಲ್ ಪರಿಶೀಲಿಸಿ', code: 'no_proof' }, 401, H);
+
+  const mobile = String(b.mobile || '').replace(/\D/g, '').slice(-10);
+  if (!MOBILE_RE.test(mobile)) return reply({ ok: false, error: 'ಮಾನ್ಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಇಲ್ಲ', code: 'bad_mobile' }, 400, H);
+  const whatsapp = String(b.whatsapp || '').replace(/\D/g, '').slice(-10) || mobile;
+
+  const d = {
+    name: alumniClean(b.name, 100), father: alumniClean(b.father, 100), mother: alumniClean(b.mother, 100),
+    gender: alumniClean(b.gender, 20), dob: alumniClean(b.dob, 10), aadhar: alumniClean(b.aadhar, 20),
+    sats: alumniClean(b.sats, 30), admyear: alumniClean(b.admyear, 10), passyear: alumniClean(b.passyear, 10),
+    sslcno: alumniClean(b.sslcno, 40), sslcpct: alumniClean(b.sslcpct, 20), classteacher: alumniClean(b.classteacher, 100),
+    address: alumniClean(b.address, 300), mobile, whatsapp, email,
+    qualification: alumniClean(b.qualification, 100), college: alumniClean(b.college, 150), course: alumniClean(b.course, 100), gradyear: alumniClean(b.gradyear, 10),
+    status: alumniClean(b.status, 40), designation: alumniClean(b.designation, 100), orgname: alumniClean(b.orgname, 150), worklocation: alumniClean(b.worklocation, 150),
+    assoc: alumniClean(b.assoc, 100), event: alumniClean(b.event, 100), suggestion: alumniClean(b.suggestion, 500), place: alumniClean(b.place, 100),
+  };
+  const req = ['name', 'father', 'mother', 'gender', 'dob', 'admyear', 'passyear', 'sslcno', 'sslcpct', 'address', 'status', 'assoc', 'event', 'place'];
+  for (const k of req) if (!d[k]) return reply({ ok: false, error: 'ಅಗತ್ಯ ಮಾಹಿತಿ ಕಾಣೆಯಾಗಿದೆ: ' + k, code: 'missing_' + k }, 400, H);
+
+  const got = await getData(env, 'mdrs_bc265');
+  let obj; try { obj = got ? JSON.parse(got.text) : {}; } catch (e) { obj = {}; }
+  if (!obj.alumni) obj.alumni = [];
+  if (!obj.seq) obj.seq = {};
+  obj.seq.alumni = (obj.seq.alumni || 0) + 1;
+  const appNo = String(obj.seq.alumni).padStart(4, '0');
+  obj.alumni.push(Object.assign({ id: crypto.randomUUID(), appNo, submittedAt: istDay(), submittedTs: Date.now() }, d));
+  await putData(env, 'mdrs_bc265', JSON.stringify(obj), new Date().toISOString());
+  return reply({ ok: true, appNo }, 200, H);
 }
 
 async function otpRoute(request, url, env, H, path) {
@@ -511,6 +554,7 @@ export default {
       if (path.startsWith('/api/session/')) return await sessionRoute(request, url, env, H, path);
       if (path.startsWith('/api/otp/')) return await otpRoute(request, url, env, H, path);
       if (path.startsWith('/api/email-otp/')) return await emailOtpRoute(request, url, env, H, path);
+      if (path === '/api/alumni/submit') return await alumniSubmitRoute(request, url, env, H);
       if (path.startsWith('/api/whatsapp/')) return await whatsappRoute(request, url, env, H, path);
       if (request.method === 'GET') {
         if (path === '/' || path === '/api/ping') return reply({ ok: true, store: 'cloudflare-d1', now: new Date().toISOString() }, 200, H);

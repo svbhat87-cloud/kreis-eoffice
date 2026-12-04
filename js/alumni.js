@@ -9,7 +9,7 @@ function openAlumniNewTab(){
 }
 
 /* ===== ಇ-ಮೇಲ್ OTP ಪರಿಶೀಲನೆ (Alumni ನೋಂದಣಿ ಫಾರ್ಮ್) ===== */
-let AL_EMAIL_CID='', AL_EMAIL_OID='', AL_EMAIL_VERIFIED_FOR='';
+let AL_EMAIL_CID='', AL_EMAIL_OID='', AL_EMAIL_VERIFIED_FOR='', AL_EMAIL_PROOF='';
 const AL_EMAIL_RE=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 async function alCfGet(path){
@@ -25,7 +25,7 @@ async function alCfGet(path){
 function alumniEmailChanged(){
   const email=document.getElementById('al_email').value.trim();
   if(AL_EMAIL_VERIFIED_FOR && AL_EMAIL_VERIFIED_FOR!==email){
-    AL_EMAIL_VERIFIED_FOR='';
+    AL_EMAIL_VERIFIED_FOR=''; AL_EMAIL_PROOF='';
     document.getElementById('al_email_verified_badge').style.display='none';
     document.getElementById('al_email_otp_btn').style.display='';
     document.getElementById('al_email_otp_box').style.display='none';
@@ -84,6 +84,7 @@ async function alumniVerifyEmailOtp(){
   const r=await cfSessionCall('/api/email-otp/verify',{oid:AL_EMAIL_OID,code});
   if(!r.ok){ msg.textContent='⚠ '+(r.error||'ಪರಿಶೀಲನೆ ವಿಫಲ'); return; }
   AL_EMAIL_VERIFIED_FOR=document.getElementById('al_email').value.trim();
+  AL_EMAIL_PROOF=r.proof||'';
   document.getElementById('al_email_otp_box').style.display='none';
   document.getElementById('al_email_otp_btn').style.display='none';
   document.getElementById('al_email_verified_badge').style.display='';
@@ -98,7 +99,7 @@ function alumniResetForm(){
    'al_worklocation','al_assoc','al_event','al_suggestion','al_place'
   ].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=''; });
   const err=document.getElementById('alumniErr'); if(err) err.textContent='';
-  AL_EMAIL_VERIFIED_FOR=''; AL_EMAIL_CID=''; AL_EMAIL_OID='';
+  AL_EMAIL_VERIFIED_FOR=''; AL_EMAIL_CID=''; AL_EMAIL_OID=''; AL_EMAIL_PROOF='';
   const badge=document.getElementById('al_email_verified_badge'); if(badge) badge.style.display='none';
   const otpBtn=document.getElementById('al_email_otp_btn'); if(otpBtn) otpBtn.style.display='';
   const otpBox=document.getElementById('al_email_otp_box'); if(otpBox) otpBox.style.display='none';
@@ -185,14 +186,21 @@ function alumniBackToForm(){
   document.getElementById('alumniPreviewView').style.display='none';
 }
 
-function alumniFinalSubmit(){
+async function alumniFinalSubmit(){
   const d=alumniCollect();
-  const appNo=String(nextSeq('alumni')).padStart(4,'0');
-  DB.alumni.push(Object.assign({id:uid(), appNo, submittedAt:todayStr(), submittedTs:Date.now()}, d));
-  saveDB();
+  if(AL_EMAIL_VERIFIED_FOR!==d.email || !AL_EMAIL_PROOF){ showToast('⚠ ಮೊದಲು ಇ-ಮೇಲ್ OTP ಪರಿಶೀಲಿಸಿ'); alumniBackToForm(); return; }
+  const btn=document.querySelector('#alumniPreviewView .btn-primary');
+  if(btn){ btn.disabled=true; btn.textContent='ಸಲ್ಲಿಸುತ್ತಿದ್ದೇವೆ...'; }
+  const r=await cfSessionCall('/api/alumni/submit', Object.assign({}, d, {proof:AL_EMAIL_PROOF}));
+  if(btn){ btn.disabled=false; btn.textContent='✅ ಸಲ್ಲಿಸಿ (Submit)'; }
+  if(!r.ok){
+    showToast('⚠ ಸಲ್ಲಿಕೆ ವಿಫಲ: '+(r.error||'ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ'));
+    if(r.code==='no_proof'){ AL_EMAIL_VERIFIED_FOR=''; AL_EMAIL_PROOF=''; alumniBackToForm(); }
+    return;
+  }
   document.getElementById('alumniFormView').style.display='none';
   document.getElementById('alumniPreviewView').style.display='none';
-  document.getElementById('alumniDoneAppNo').textContent=appNo;
+  document.getElementById('alumniDoneAppNo').textContent=r.appNo;
   document.getElementById('alumniDoneView').style.display='';
 }
 
