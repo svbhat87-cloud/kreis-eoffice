@@ -547,6 +547,129 @@ function publicTraining(db, q) {
   return { attCerts, attRegs, attMats: arr(db.attMats).filter(m => regIds.has(m.regId)), attTrainings: arr(db.attTrainings) };
 }
 
+// ======================= ಸಾರ್ವಜನಿಕ ಸಲ್ಲಿಕೆಗಳು (ಸಂಪರ್ಕ ಫಾರ್ಮ್, ತರಬೇತಿ ನೋಂದಣಿ, ಸಾಮಗ್ರಿ ಸ್ವೀಕೃತಿ) =======================
+// ಪ್ರತಿ ಸಲ್ಲಿಕೆ ಪ್ರತ್ಯೇಕ ಸಾಲು; ಲಾಗಿನ್ ಆದ ಸಿಬ್ಬಂದಿ ಓದುವಾಗ ಮುಖ್ಯ ಡೇಟಾಗೆ ಸೇರುತ್ತದೆ
+const WRITE_CAPS = { contact: 10, register: 150, material: 150 }; // ಒಂದು IP ಗೆ ದಿನಕ್ಕೆ
+const CONTACT_DAILY_CAP = 100;
+const FDA_NAME = 'Subrahmanya';
+
+async function entriesEnsure(env) {
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS public_entries (n INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, ukey TEXT UNIQUE, body TEXT)').run();
+}
+
+async function withEntries(env, text) {
+  await entriesEnsure(env);
+  const rows = (await env.DB.prepare('SELECT kind, body FROM public_entries ORDER BY n').all()).results;
+  if (!rows.length) return text;
+  let obj; try { obj = JSON.parse(text); } catch (e) { return text; }
+  const dead = obj.deletedIds || {}, have = {};
+  for (const r of rows) {
+    if (!Array.isArray(obj[r.kind])) obj[r.kind] = [];
+    if (!have[r.kind]) have[r.kind] = new Set(obj[r.kind].map(x => x && x.id));
+    const rec = JSON.parse(r.body);
+    if (!have[r.kind].has(rec.id) && !dead[r.kind + ':' + rec.id]) { obj[r.kind].push(rec); have[r.kind].add(rec.id); }
+  }
+  return JSON.stringify(obj);
+}
+
+async function addEntry(env, kind, ukey, rec) {
+  const r = await env.DB.prepare('INSERT OR IGNORE INTO public_entries (kind, ukey, body) VALUES (?, ?, ?)').bind(kind, ukey, JSON.stringify(rec)).run();
+  return r.meta.changes ? r.meta.last_row_id : 0;
+}
+
+async function notifyFda(env, text) {
+  const n = { id: 'pub' + crypto.randomUUID(), to: FDA_NAME, text, date: istDay(), ts: Date.now(), read: false };
+  await addEntry(env, 'notifications', n.id, n);
+}
+
+const touchMain = (env) => env.DB.prepare('UPDATE meta SET updated_at = ? WHERE id = ?').bind(new Date().toISOString(), MAIN_ID).run();
+const clean = (v, max) => alumniClean(v, max).replace(/[<>]/g, '');
+
+async function hitCount(env, key, ip) {
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS public_hits (day TEXT, ip TEXT, n INTEGER, PRIMARY KEY (day, ip))').run();
+  const row = await env.DB.prepare('INSERT INTO public_hits (day, ip, n) VALUES (?, ?, 1) ON CONFLICT(day, ip) DO UPDATE SET n = n + 1 RETURNING n').bind(istDay() + ':' + key, ip).first();
+  return row.n;
+}
+
+async function submitRoute(request, url, env, H, path) {
+  if (request.method !== 'POST') return reply({ error: 'not found' }, 404, H);
+  const kind = path.slice('/api/submit/'.length);
+  if (!Object.prototype.hasOwnProperty.call(WRITE_CAPS, kind)) return reply({ error: 'not found' }, 404, H);
+  const fail = (error, code, status) => reply({ ok: false, error, code }, status || 400, H);
+  const raw = await request.text();
+  if (raw.length > 4500000) return fail('ಫೈಲ್ ತುಂಬಾ ದೊಡ್ಡದು (3 MB ಒಳಗೆ ಇರಬೇಕು)', 'too_large', 413);
+  let b; try { b = JSON.parse(raw); } catch (e) { return fail('bad request'); }
+  if (!b || typeof b !== 'object') return fail('bad request');
+  const ip = request.headers.get('CF-Connecting-IP') || 'x';
+  if (await hitCount(env, kind, ip) > WRITE_CAPS[kind]) return fail('ಇಂದಿನ ಸಲ್ಲಿಕೆ ಮಿತಿ ಮುಗಿದಿದೆ. ನಾಳೆ ಪ್ರಯತ್ನಿಸಿ', 'ip_limit', 429);
+  const got = await getData(env, MAIN_ID);
+  if (!got) return fail('ಸೇವೆ ಸಿದ್ಧವಾಗಿಲ್ಲ', 'not_ready', 503);
+  const db = JSON.parse(await withEntries(env, got.text));
+  const id = 'pub' + crypto.randomUUID().replace(/-/g, '');
+  const today = istDay();
+
+  if (kind === 'contact') {
+    const name = clean(b.name, 100), email = clean(b.email, 120), msg = clean(b.msg, 1500);
+    let fileData = null, fileName = null, fileType = null;
+    if (b.fileData) {
+      const m = /^data:(application\/pdf|image\/jpeg|image\/png);base64,[A-Za-z0-9+\/]+={0,2}$/.exec(String(b.fileData));
+      if (!m) return fail('PDF ಅಥವಾ JPG/PNG ಫೈಲ್ ಮಾತ್ರ ಅನುಮತಿ', 'bad_file');
+      fileData = String(b.fileData); fileType = m[1];
+      fileName = clean(b.fileName, 120).replace(/["'&\\\/]/g, '_') || 'upload';
+    }
+    if (!name && !email && !msg && !fileData) return fail('ಸಂದೇಶ ಬರೆಯಿರಿ ಅಥವಾ ಫೈಲ್ ಲಗತ್ತಿಸಿ', 'empty');
+    if (await hitCount(env, 'contact_all', '*') > CONTACT_DAILY_CAP) return fail('ಇಂದಿನ ಸಲ್ಲಿಕೆ ಮಿತಿ ಮುಗಿದಿದೆ', 'global_cap', 429);
+    if (fileData) {
+      await putData(env, MAIN_ID + '_' + id, JSON.stringify({ d: fileData }), new Date().toISOString());
+      fileData = '@@blob:' + id;
+    }
+    const subject = (msg || (fileName ? 'Letter / application uploaded from website' : 'Website enquiry')) + (name ? ' — from ' + name : '') + (email ? ' (' + email + ')' : '');
+    const rec = { id, receivedDate: today, sentFromOffice: 'ಸಾರ್ವಜನಿಕ ವಿಚಾರಣೆ (Public Enquiry - Website)', letterNo: '', letterDate: today, subject, attachments: fileName || '', fileData, fileName, fileType, status: 'Draft', createdBy: 'Website', createdAt: today, history: [{ status: 'Draft', by: 'Website', at: today }] };
+    const n = await addEntry(env, 'inward', id, rec);
+    const num = 'W-' + String(n).padStart(4, '0');
+    rec.inwardNo = 'IN-' + num; rec.ackNo = 'ACK-' + num;
+    await env.DB.prepare('UPDATE public_entries SET body = ? WHERE n = ?').bind(JSON.stringify(rec), n).run();
+    await notifyFda(env, '📨 ವೆಬ್‌ಸೈಟ್ ಪತ್ರ/ವಿಚಾರಣೆ: ' + rec.inwardNo);
+    await touchMain(env);
+    return reply({ ok: true, ackNo: rec.ackNo }, 200, H);
+  }
+
+  if (kind === 'register') {
+    const type = b.type === 'ಅತಿಥಿ' ? 'ಅತಿಥಿ' : 'ಖಾಯಂ';
+    const o = { subject: clean(b.subject, 40), name: clean(b.name, 100), desig: clean(b.desig, 100), school: clean(b.school, 150), schoolCode: clean(b.schoolCode, 30), address: clean(b.address, 300), hrmsId: type === 'ಅತಿಥಿ' ? '' : clean(b.hrmsId, 30), type, mobile: digits(b.mobile) };
+    if (!['ಕನ್ನಡ', 'ವಿಜ್ಞಾನ'].includes(o.subject) || !o.name || !o.school || !o.address) return fail('ಎಲ್ಲಾ * ಕ್ಷೇತ್ರಗಳನ್ನು ತುಂಬಿ', 'missing');
+    if (o.mobile.length !== 10) return fail('ಮೊಬೈಲ್ ಸಂಖ್ಯೆ 10 ಅಂಕಿ ಇರಬೇಕು', 'bad_mobile');
+    const dup = 'ಈ HRMS ID / ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಈಗಾಗಲೇ ' + o.subject + ' ವಿಷಯಕ್ಕೆ ನೋಂದಾಯಿತವಾಗಿದೆ';
+    if (arr(db.attRegs).some(x => x.subject === o.subject && ((o.hrmsId && low(x.hrmsId) === low(o.hrmsId)) || digits(x.mobile) === o.mobile))) return fail(dup, 'duplicate', 409);
+    const ukey = 'reg:' + o.subject + ':' + o.mobile;
+    // ಈ ಹಿಂದೆ ಅಳಿಸಿದ ನೋಂದಣಿಯ ಹಳೆಯ ಸಾಲು ಮರುನೋಂದಣಿಯನ್ನು ತಡೆಯಬಾರದು
+    const old = await env.DB.prepare('SELECT body FROM public_entries WHERE ukey = ?').bind(ukey).first();
+    if (old && (db.deletedIds || {})['attRegs:' + JSON.parse(old.body).id]) await env.DB.prepare('DELETE FROM public_entries WHERE ukey = ?').bind(ukey).run();
+    const rec = Object.assign({ id, at: today, ts: Date.now() }, o);
+    if (!(await addEntry(env, 'attRegs', ukey, rec))) return fail(dup, 'duplicate', 409);
+    await notifyFda(env, '📝 ತರಬೇತಿ ನೋಂದಣಿ: ' + o.name + ' (' + o.subject + ')');
+    await touchMain(env);
+    return reply({ ok: true, record: rec }, 200, H);
+  }
+
+  // material
+  const mobile = digits(b.mobile).slice(-10);
+  const reg = arr(db.attRegs).find(x => x.id === b.regId && mobile.length === 10 && digits(x.mobile).slice(-10) === mobile);
+  if (!reg) return fail('ನೋಂದಣಿ ಕಂಡುಬಂದಿಲ್ಲ', 'no_reg', 404);
+  const done = 'ಸಾಮಗ್ರಿ ಈಗಾಗಲೇ ಸ್ವೀಕರಿಸಲಾಗಿದೆ';
+  if (arr(db.attMats).some(m => m.regId === reg.id)) return fail(done, 'duplicate', 409);
+  const ist = new Date(Date.now() + 19800000).toISOString();
+  const ts = ist.slice(8, 10) + '-' + ist.slice(5, 7) + '-' + ist.slice(0, 4) + ' ' + ist.slice(11, 19);
+  const yes = (v) => Number(v) === 1 ? 1 : 0;
+  const ukey = 'mat:' + reg.id;
+  await env.DB.prepare('DELETE FROM public_entries WHERE ukey = ?').bind(ukey).run();
+  const rec = { id, regId: reg.id, subject: reg.subject, hrmsId: reg.hrmsId, name: reg.name, desig: reg.desig || '', mobile: reg.mobile, pen: yes(b.pen), notebook: yes(b.notebook), xerox: yes(b.xerox), date: ts.slice(0, 10), signedAt: ts, signedBy: reg.name, ts: Date.now() };
+  if (!(await addEntry(env, 'attMats', ukey, rec))) return fail(done, 'duplicate', 409);
+  await notifyFda(env, '📦 ತರಬೇತಿ ನೋಂದಣಿ — ಸಾಮಗ್ರಿ ಸ್ವೀಕೃತಿ: ' + reg.name + ' (' + reg.subject + ')');
+  await touchMain(env);
+  return reply({ ok: true, record: rec }, 200, H);
+}
+
 async function publicRoute(request, url, env, H, path) {
   if (request.method !== 'POST') return reply({ error: 'not found' }, 404, H);
   let b; try { b = await request.json(); } catch (e) { return reply({ ok: false, error: 'bad request' }, 400, H); }
@@ -559,7 +682,7 @@ async function publicRoute(request, url, env, H, path) {
 
   const got = await getData(env, MAIN_ID);
   if (!got) return reply({ ok: false, error: 'ಮಾಹಿತಿ ಇಲ್ಲ' }, 503, H);
-  const db = JSON.parse(got.text);
+  const db = JSON.parse(await withEntries(env, got.text));
   const q = String(b.q || '').trim().slice(0, 200);
   let data;
   if (path === '/api/public/verify' && q) data = publicVerify(db, q);
@@ -675,6 +798,7 @@ export default {
       if (path.startsWith('/api/otp/')) return await otpRoute(request, url, env, H, path);
       if (path.startsWith('/api/email-otp/')) return await emailOtpRoute(request, url, env, H, path);
       if (path === '/api/alumni/submit') return await alumniSubmitRoute(request, url, env, H);
+      if (path.startsWith('/api/submit/')) return await submitRoute(request, url, env, H, path);
       if (path.startsWith('/api/public/')) return await publicRoute(request, url, env, H, path);
       if (path.startsWith('/api/whatsapp/')) return await whatsappRoute(request, url, env, H, path);
       if (request.method === 'GET') {
@@ -696,7 +820,7 @@ export default {
           const got = await getData(env, id);
           if (!got) return reply({ error: 'not found' }, 404, H);
           let safeText;
-          if (authed) safeText = redactPasswordsJSON(id === MAIN_ID ? await withAlumni(env, got.text) : got.text);
+          if (authed) safeText = redactPasswordsJSON(id === MAIN_ID ? await withEntries(env, await withAlumni(env, got.text)) : got.text);
           else if (id === MAIN_ID) safeText = JSON.stringify(publicView(JSON.parse(got.text)));
           else safeText = got.text;
           return new Response(safeText, { status: 200, headers: { ...H, 'Content-Type': 'application/json; charset=utf-8', 'X-Updated-At': got.updated_at } });

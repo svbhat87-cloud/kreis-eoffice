@@ -57,14 +57,22 @@ function attMatFormHtml(r,withTitle){
    <button class="btn btn-green" style="min-width:140px" onclick="attMatSubmit('${r.id}')">✔ ಸ್ವೀಕರಿಸಿ</button>`}
    <button class="btn btn-outline" style="margin-left:6px" onclick="document.getElementById('attPubBg').classList.remove('show')">ಮುಚ್ಚಿ</button>`;
 }
-function attMatSubmit(regId){
+async function attMatSubmit(regId){
   const r=attRegs().find(x=>x.id===regId); if(!r) return;
   if(attMats().some(m=>m.regId===regId)){ showToast('ℹ ಈಗಾಗಲೇ ಸ್ವೀಕರಿಸಲಾಗಿದೆ'); return; }
   const v=i=>+document.getElementById(i).value;
+  if(!SESSION_TOKEN){
+    const rec=await attPublicSubmit('material',{regId,mobile:r.mobile,pen:v('atM_pen'),notebook:v('atM_nb'),xerox:v('atM_xr')},'attMats');
+    if(rec) attMatDone(rec.signedAt,r);
+    return;
+  }
   const ts=attNowStr();
   attMats().push({id:uid(),regId,subject:r.subject,hrmsId:r.hrmsId,name:r.name,desig:r.desig||'',mobile:r.mobile,pen:v('atM_pen'),notebook:v('atM_nb'),xerox:v('atM_xr'),date:ts.slice(0,10),signedAt:ts,signedBy:r.name,ts:Date.now()});
   const f=STAFF.find(x=>x.role==='fda'); if(f) pushNotification(f.name,'📦 ತರಬೇತಿ ನೋಂದಣಿ — ಸಾಮಗ್ರಿ ಸ್ವೀಕೃತಿ: '+r.name+' ('+r.subject+')');
   saveDB();
+  attMatDone(ts,r);
+}
+function attMatDone(ts,r){
   const bg=attModal('attPubBg');
   bg.innerHTML=`<div class="modal" style="max-width:400px;text-align:center"><div style="font-size:46px;color:#1e8e3e">✔</div><h3 style="margin:4px 0 8px;color:#1e8e3e">ಸಾಮಗ್ರಿ ಸ್ವೀಕೃತಿ ದಾಖಲಾಗಿದೆ</h3><div style="font-size:13px">ಡಿಜಿಟಲ್ ಸಹಿ: <b>${esc(r.name)}</b><br>${ts}</div><button class="btn btn-green" style="margin-top:12px;min-width:110px" onclick="document.getElementById('attPubBg').classList.remove('show')">ಸರಿ</button></div>`;
 }
