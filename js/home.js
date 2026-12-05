@@ -85,14 +85,23 @@ function contactFileChosen(el){
 function submitContactEnquiry(){
   const name=document.getElementById('ct_name').value, email=document.getElementById('ct_email').value, msg=document.getElementById('ct_msg').value;
   const fileEl=document.getElementById('ct_file'), file=fileEl&&fileEl.files&&fileEl.files[0];
-  const done=(fileData,fileName,fileType)=>{
-    DB.inward.push({id:uid(), inwardNo:'IN-'+nextSeq('inward'), ackNo:'ACK-'+nextSeq('ack'), receivedDate:todayStr(), sentFromOffice:'ಸಾರ್ವಜನಿಕ ವಿಚಾರಣೆ (Public Enquiry - Website)', letterNo:'', letterDate:todayStr(), subject:(msg||(fileName?'Letter / application uploaded from website':'Website enquiry'))+(name?(' — from '+name):'')+(email?(' ('+email+')'):''), attachments:fileName||'', fileData:fileData||null, fileName:fileName||null, fileType:fileType||null, status:'Draft', createdBy:'Website', createdAt:todayStr(), history:[{status:'Draft', by:'Website', at:todayStr()}]});
-    saveDB();
+  const finish=(okText)=>{
     ['ct_name','ct_email','ct_msg','ct_file'].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=''; });
     const inf=document.getElementById('ct_fileinfo'); if(inf) inf.textContent='';
-    const btn=document.getElementById('ct_sendbtn'); if(btn) btn.disabled=false;
-    closeContactModal();
-    showToast('✅ ಕಳುಹಿಸಲಾಗಿದೆ — FDA Inward Register ನಲ್ಲಿ ಸ್ವೀಕರಿಸಲಾಗುವುದು');
+    closeContactModal(); showToast(okText,7000);
+  };
+  const done=async(fileData,fileName,fileType)=>{
+    const sb=document.getElementById('ct_sendbtn');
+    if(!SESSION_TOKEN){                       // ಸಾರ್ವಜನಿಕ: ಸರ್ವರ್ ಉಳಿಸಿದೆ ಎಂದ ನಂತರ ಮಾತ್ರ ಯಶಸ್ಸು
+      if(sb) sb.disabled=true; showToast('⏳ ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ…');
+      const r=await cfSessionCall('/api/submit/contact',{name,email,msg,fileData,fileName},60000);
+      if(sb) sb.disabled=false;
+      if(!r||!r.ok){ showToast('⚠ ಕಳುಹಿಸಲಾಗಲಿಲ್ಲ: '+((r&&r.error)||'ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ'),7000); return; }
+      finish('✅ ಕಳುಹಿಸಲಾಗಿದೆ. ಸ್ವೀಕೃತಿ ಸಂಖ್ಯೆ: '+r.ackNo); return;
+    }
+    DB.inward.push({id:uid(), inwardNo:'IN-'+nextSeq('inward'), ackNo:'ACK-'+nextSeq('ack'), receivedDate:todayStr(), sentFromOffice:'ಸಾರ್ವಜನಿಕ ವಿಚಾರಣೆ (Public Enquiry - Website)', letterNo:'', letterDate:todayStr(), subject:(msg||(fileName?'Letter / application uploaded from website':'Website enquiry'))+(name?(' — from '+name):'')+(email?(' ('+email+')'):''), attachments:fileName||'', fileData:fileData||null, fileName:fileName||null, fileType:fileType||null, status:'Draft', createdBy:'Website', createdAt:todayStr(), history:[{status:'Draft', by:'Website', at:todayStr()}]});
+    saveDB(); if(sb) sb.disabled=false;
+    finish('✅ ಕಳುಹಿಸಲಾಗಿದೆ — FDA Inward Register ನಲ್ಲಿ ಸ್ವೀಕರಿಸಲಾಗುವುದು');
   };
   if(!msg.trim()&&!file&&!name.trim()&&!email.trim()){ showToast('⚠ ಸಂದೇಶ ಬರೆಯಿರಿ ಅಥವಾ ಫೈಲ್ ಲಗತ್ತಿಸಿ'); return; }
   if(file){

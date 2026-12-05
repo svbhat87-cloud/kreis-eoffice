@@ -306,7 +306,7 @@ function attWaLink(r){ const t='ತರಬೇತಿ ನೋಂದಣಿ ಯಶಸ�
 function attRegDone(r){
   const bg=attModal('attPubBg');
   bg.innerHTML=`<div class="modal" style="max-width:420px;max-height:92vh;overflow:auto;text-align:center">${attMatFormHtml(r,'<div style="font-size:40px;color:#1e8e3e;line-height:1">✔</div><h3 style="margin:2px 0 6px;color:#1e8e3e">ಯಶಸ್ವಿಯಾಗಿ ನೋಂದಾಯಿಸಲಾಗಿದೆ</h3><a class="btn btn-outline btn-sm" style="display:inline-block;margin-bottom:10px;text-decoration:none;color:#128C7E;border-color:#128C7E" target="_blank" rel="noopener" href="'+attWaLink(r)+'">💬 WhatsApp ನಲ್ಲಿ ದೃಢೀಕರಣ ಪಡೆಯಿರಿ</a>')}</div>`;
-  bg.classList.add('show'); attShardTrack(r);
+  bg.classList.add('show'); if(SESSION_TOKEN) attShardTrack(r); else attSrvMsg('✔ ನೋಂದಣಿ ಸರ್ವರ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ.','#1e8e3e');
 }
 var ATT_BUSY=false;
 function attRegSubmit(editId){
@@ -315,12 +315,24 @@ function attRegSubmit(editId){
 }
 function attRegSubChg(){ const d=document.getElementById('atR_desig'); if(!d) return; const sub=document.getElementById('atR_sub').value, gt=(document.getElementById('atR_type')||{}).value==='ಅತಿಥಿ'; if(!d.value.trim()||d.dataset.auto==='1'){ d.value=sub+(gt?' ಅತಿಥಿ ಶಿಕ್ಷಕರು':' ಶಿಕ್ಷಕರು'); d.dataset.auto='1'; } }
 function attRegTypeChg(init){ const t=document.getElementById('atR_type'); if(!t) return; const g=t.value==='ಅತಿಥಿ', b=document.getElementById('atR_hrmsBox'); if(b) b.style.display=g?'none':''; if(g){ const h=document.getElementById('atR_hrms'); if(h) h.value=''; } if(!init) attRegSubChg(); else if(g){ } }
+// ಸಾರ್ವಜನಿಕ ಸಲ್ಲಿಕೆ: ಸರ್ವರ್ ಉಳಿಸಿದ ದಾಖಲೆಯನ್ನು ಮಾತ್ರ ಯಶಸ್ವಿ ಎಂದು ತೋರಿಸು
+var ATT_SENDING=false;
+async function attPublicSubmit(kind,body,key){
+  if(ATT_SENDING) return null; ATT_SENDING=true; showToast('⏳ ಸರ್ವರ್‌ಗೆ ಉಳಿಸಲಾಗುತ್ತಿದೆ…');
+  const r=await cfSessionCall('/api/submit/'+kind,body,30000); ATT_SENDING=false;
+  if(!r||!r.ok){ showToast('⚠ ಉಳಿಸಲಾಗಲಿಲ್ಲ: '+((r&&r.error)||'ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ'),7000); return null; }
+  if(!DB[key]) DB[key]=[]; DB[key].push(r.record); return r.record;
+}
 function attRegSubmit0(editId){
   const g=i=>document.getElementById(i).value.trim(), msg=document.getElementById('atR_msg');
   const o={subject:g('atR_sub'),name:g('atR_name'),desig:g('atR_desig'),school:g('atR_school'),schoolCode:g('atR_scode'),address:g('atR_addr'),hrmsId:g('atR_type')==='ಅತಿಥಿ'?'':g('atR_hrms'),type:g('atR_type')==='ಅತಿಥಿ'?'ಅತಿಥಿ':'ಖಾಯಂ',mobile:pwDigits(g('atR_mob'))};
   if(!o.name||!o.school||!o.address){ msg.textContent='ಎಲ್ಲಾ * ಕ್ಷೇತ್ರಗಳನ್ನು ತುಂಬಿ.'; return; }
   if(!/^\d{10}$/.test(g('atR_mob'))){ msg.textContent='ಮೊಬೈಲ್ ಸಂಖ್ಯೆ 10 ಅಂಕಿ ಇರಬೇಕು.'; return; }
   if(attRegs().some(x=>x.id!==editId&&x.subject===o.subject&&((o.hrmsId&&x.hrmsId&&x.hrmsId.toLowerCase()===o.hrmsId.toLowerCase())||x.mobile===o.mobile))){ msg.textContent='ಈ HRMS ID / ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಈಗಾಗಲೇ '+o.subject+' ವಿಷಯಕ್ಕೆ ನೋಂದಾಯಿತವಾಗಿದೆ.'; return; }
+  if(!SESSION_TOKEN&&!editId){
+    attPublicSubmit('register',o,'attRegs').then(rec=>{ if(rec) attRegDone(rec); });
+    return;
+  }
   if(editId){ Object.assign(attRegs().find(x=>x.id===editId),o); attCerts().forEach(c=>{ if(c.regId===editId){ c.type=o.type; if(c.status!=='Issued'){ c.hrmsId=o.hrmsId; c.name=o.name; c.desig=o.desig||c.desig; c.school=attRegSchoolLine(o); c.mobile=o.mobile; } else { c.mobile=o.mobile; if(o.type!=='ಅತಿಥಿ'&&o.hrmsId) c.hrmsId=o.hrmsId; } } }); }
   else { var NR=Object.assign({id:uid(),at:todayStr(),ts:Date.now()},o); attRegs().push(NR); }
   saveDB();
@@ -331,6 +343,15 @@ function attRegSubmit0(editId){
 }
 
 /* ----- public: certificate download by HRMS ID or mobile ----- */
+// ಸಾರ್ವಜನಿಕ: ನಮೂದಿಸಿದ HRMS ID / ಮೊಬೈಲ್‌ಗೆ ಸಂಬಂಧಿಸಿದ ದಾಖಲೆ ಮಾತ್ರ ತರಿಸು
+async function attPublicLoad(q){
+  const r=await cfSessionCall('/api/public/training',{q});
+  if(!r||!r.ok) return false;
+  Object.keys(r.data).forEach(k=>{
+    const m=new Map((DB[k]||[]).map(x=>[x.id,x])); r.data[k].forEach(x=>m.set(x.id,x)); DB[k]=[...m.values()];
+  });
+  return true;
+}
 function attPublicOpen(){
   const bg=attModal('attPubBg');
   bg.innerHTML=`<div class="modal" style="max-width:440px"><h3 style="margin:0 0 6px">🎓 ಹಾಜರಾತಿ ಪ್ರಮಾಣಪತ್ರ ಡೌನ್‌ಲೋಡ್</h3>
@@ -344,7 +365,7 @@ async function attPublicFind(){
   const r=document.getElementById('attPubR'), q=document.getElementById('attPubQ').value.trim().toLowerCase().replace(/\s+/g,''), qd=pwDigits(q);
   if(!q){ r.innerHTML='<div class="verify-card bad">HRMS ID ಅಥವಾ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ.</div>'; return; }
   r.innerHTML='<div style="padding:8px;color:#555">⏳ ಸರ್ವರ್‌ನಿಂದ ಇತ್ತೀಚಿನ ಮಾಹಿತಿ ಪಡೆಯಲಾಗುತ್ತಿದೆ…</div>';
-  let fresh=true; try{ const u=await loadFromSupabase(); if(u){ migrateDB(); } if(CLOUD_STATE==='offline'||navigator.onLine===false) fresh=false; }catch(e){ fresh=false; }
+  let fresh=true; try{ if(SESSION_TOKEN){ const u=await loadFromSupabase(); if(u){ migrateDB(); } } else fresh=await attPublicLoad(q); if(CLOUD_STATE==='offline'||navigator.onLine===false) fresh=false; }catch(e){ fresh=false; }
   const hit=c=>(c.hrmsId&&String(c.hrmsId).toLowerCase().replace(/\s+/g,'')===q)||(qd.length===10&&attMobileOf(c)===qd);
   const all0=attCerts().filter(c=>c.status==='Issued'&&hit(c));
   const mine=all0.filter(c=>c.type!=='ಅತಿಥಿ');

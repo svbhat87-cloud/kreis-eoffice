@@ -140,7 +140,7 @@ function redactPasswordsJSON(text) {
   if (obj && obj.users && typeof obj.users === 'object') {
     for (const k in obj.users) {
       const u = obj.users[k];
-      if (u && typeof u === 'object' && typeof u.password === 'string' && u.password !== '1234') u.password = '********';
+      if (u && typeof u === 'object' && typeof u.password === 'string') u.password = '********';
     }
   }
   return JSON.stringify(obj);
@@ -153,7 +153,8 @@ async function isAuthed(request, url, env) {
   const tok = h.startsWith('Bearer ') ? h.slice(7) : '';
   if (!tok) return false;
   const s = await readToken(env, tok);
-  return !!s;
+  // ಹೆಸರು+ಪಾಸ್‌ವರ್ಡ್ ಲಾಗಿನ್ ಟೋಕನ್ (n) ಮಾತ್ರ ಮಾನ್ಯ. OTP proof ಟೋಕನ್‌ಗಳು ಲಾಗಿನ್ ಅಲ್ಲ.
+  return !!(s && typeof s.n === 'string' && s.n);
 }
 
 async function verifyRecaptcha(env, token, ip) {
@@ -208,7 +209,7 @@ async function sessionRoute(request, url, env, H, path) {
     if (!okPass) return reply({ ok: false, error: 'ಪಾಸ್‌ವರ್ಡ್ ತಪ್ಪಾಗಿದೆ', code: 'bad_password' }, 401, H);
     rec = (parsed && parsed.users && parsed.users[name]) || rec || {};
     const session = await signToken(env, { n: name, exp: t + SESSION_TTL });
-    return reply({ ok: true, session, mustChange: !!rec.mustChange }, 200, H);
+    return reply({ ok: true, session, mustChange: !!rec.mustChange || pass === '1234' }, 200, H);
   }
 
   // ---------- ಬಳಕೆದಾರ ತಾನೇ ಪಾಸ್‌ವರ್ಡ್ ಬದಲಾಯಿಸುವುದು ----------
@@ -238,6 +239,8 @@ async function sessionRoute(request, url, env, H, path) {
     const tok = h.startsWith('Bearer ') ? h.slice(7) : '';
     const s = await readToken(env, tok);
     if (!s || !s.n) return reply({ ok: false, error: 'ಸೆಷನ್ ಮುಗಿದಿದೆ. ಮತ್ತೆ ಲಾಗಿನ್ ಆಗಿ', code: 'no_session' }, 401, H);
+    const resetters = (env.RESET_ADMINS || 'Subrahmanya,Nagaraj Heddarimane').split(',').map(x => x.trim());
+    if (!resetters.includes(s.n)) return reply({ ok: false, error: 'FDA / ಪ್ರಾಂಶುಪಾಲರಿಗೆ ಮಾತ್ರ ಅನುಮತಿ', code: 'forbidden' }, 403, H);
     const targetName = String(b.targetName || '').slice(0, 120);
     const newP = String(b.newPassword || '');
     if (!targetName || !newP) return reply({ ok: false, error: 'ಹೆಸರು/ಪಾಸ್‌ವರ್ಡ್ ಅಗತ್ಯ', code: 'bad_request' }, 400, H);
@@ -441,16 +444,257 @@ async function alumniSubmitRoute(request, url, env, H) {
   const req = ['name', 'father', 'mother', 'gender', 'dob', 'admyear', 'admclass', 'passyear', 'address', 'status', 'assoc', 'event', 'place'];
   for (const k of req) if (!d[k]) return reply({ ok: false, error: 'ಅಗತ್ಯ ಮಾಹಿತಿ ಕಾಣೆಯಾಗಿದೆ: ' + k, code: 'missing_' + k }, 400, H);
 
-  const got = await getData(env, 'mdrs_bc265');
-  let obj; try { obj = got ? JSON.parse(got.text) : {}; } catch (e) { obj = {}; }
-  if (!obj.alumni) obj.alumni = [];
-  if (!obj.seq) obj.seq = {};
-  obj.seq.alumni = (obj.seq.alumni || 0) + 1;
-  const appNo = String(obj.seq.alumni).padStart(4, '0');
-  obj.alumni.push(Object.assign({ id: crypto.randomUUID(), appNo, submittedAt: istDay(), submittedTs: Date.now() }, d));
-  await putData(env, 'mdrs_bc265', JSON.stringify(obj), new Date().toISOString());
-  return reply({ ok: true, appNo }, 200, H);
+  await alumniEnsure(env);
+  const got = await getData(env, MAIN_ID);
+  let base = 0;
+  try { base = Number(JSON.parse(got.text).seq.alumni) || 0; } catch (e) {}
+  const rec = Object.assign({ id: crypto.randomUUID(), submittedAt: istDay(), submittedTs: Date.now() }, d);
+  // ಪ್ರತಿ ಅರ್ಜಿ ಪ್ರತ್ಯೇಕ ಸಾಲು; ಸಂಖ್ಯೆ ಒಂದೇ SQL ನಲ್ಲಿ ನಿಗದಿ (ಒಂದೇ ಕ್ಷಣದ ಅರ್ಜಿಗಳೂ ಅಳಿಸುವುದಿಲ್ಲ)
+  const row = await env.DB.prepare(
+    'INSERT INTO alumni_reg (n, id, body) SELECT MAX(COALESCE((SELECT MAX(n) FROM alumni_reg), 0), ?) + 1, ?, ? RETURNING n'
+  ).bind(base, rec.id, JSON.stringify(rec)).first();
+  // ಸಿಬ್ಬಂದಿ ಸಾಧನಗಳು ಹೊಸ ಅರ್ಜಿ ತರಿಸುವಂತೆ ಸಮಯ ಮುದ್ರೆ ಬದಲಿಸು
+  await env.DB.prepare('UPDATE meta SET updated_at = ? WHERE id = ?').bind(new Date().toISOString(), MAIN_ID).run();
+  return reply({ ok: true, appNo: String(row.n).padStart(4, '0') }, 200, H);
 }
+
+async function alumniEnsure(env) {
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS alumni_reg (n INTEGER PRIMARY KEY, id TEXT UNIQUE, body TEXT)').run();
+}
+
+async function withAlumni(env, text) {
+  await alumniEnsure(env);
+  const rows = (await env.DB.prepare('SELECT n, body FROM alumni_reg ORDER BY n').all()).results;
+  if (!rows.length) return text;
+  let obj; try { obj = JSON.parse(text); } catch (e) { return text; }
+  if (!Array.isArray(obj.alumni)) obj.alumni = [];
+  const have = new Set(obj.alumni.map(a => a && a.id));
+  const dead = obj.deletedIds || {};
+  for (const r of rows) {
+    const rec = JSON.parse(r.body);
+    if (!have.has(rec.id) && !dead['alumni:' + rec.id]) obj.alumni.push(Object.assign(rec, { appNo: String(r.n).padStart(4, '0') }));
+  }
+  if (!obj.seq) obj.seq = {};
+  obj.seq.alumni = Math.max(Number(obj.seq.alumni) || 0, rows[rows.length - 1].n);
+  return JSON.stringify(obj);
+}
+
+// ======================= ಸಾರ್ವಜನಿಕ (ಲಾಗಿನ್ ಇಲ್ಲದ) ಓದುವಿಕೆ — ಬೇಕಾದಷ್ಟು ಮಾಹಿತಿ ಮಾತ್ರ =======================
+const MAIN_ID = 'mdrs_bc265';
+const PUBLIC_CATS = ['downloads', 'notices', 'gallery', 'academics', 'facilities', 'about', 'students'];
+const PUBLISHED = ['Approved', 'FDA Acknowledged', 'Acknowledged'];
+const PUBLIC_IP_CAP = 300; // ಒಂದು IP ಗೆ ದಿನಕ್ಕೆ ಗರಿಷ್ಠ ಪರಿಶೀಲನೆ
+
+const arr = (x) => Array.isArray(x) ? x : [];
+const low = (x) => String(x == null ? '' : x).toLowerCase();
+const digits = (x) => String(x || '').replace(/\D/g, '');
+const norm = (x) => low(x).replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+
+function publicView(db) {
+  return {
+    _publicView: true,
+    downloads: arr(db.downloads).filter(f => f && !f.deleted && PUBLIC_CATS.includes(f.category)),
+    sitePageBlocks: arr(db.sitePageBlocks),
+  };
+}
+
+async function isPublicBlob(env, id) {
+  if (!id.startsWith(MAIN_ID + '_')) return false;
+  const got = await getData(env, MAIN_ID);
+  if (!got) return false;
+  const ref = '"@@blob:' + id.slice(MAIN_ID.length + 1) + '"';
+  return JSON.stringify(publicView(JSON.parse(got.text))).includes(ref);
+}
+
+function publicVerify(db, q) {
+  const ql = low(q), n = norm(q);
+  const eq = (v) => !!v && low(v) === ql;
+  const certs = arr(db.importedCerts).filter(c => n && (norm(c.certNo) === n || norm(c.barcodeNo) === n)).slice(0, 1);
+  const att = arr(db.attCerts).filter(c => c.status === 'Issued' && eq(c.certNo)).slice(0, 1);
+  return {
+    certPublicMode: db.certPublicMode || 'all',
+    importedCerts: certs,
+    attCerts: att,
+    attTrainings: arr(db.attTrainings).filter(t => att.some(c => c.trainingId === t.id)),
+    docIssueRegister: arr(db.docIssueRegister).filter(d => eq(d.docNo) || eq(d.satsNo) || eq(d.admissionNo)).slice(0, 1),
+    stDocuments: arr(db.stDocuments).filter(d => eq(d.docNo) && d.status === 'Issued').slice(0, 1),
+    progressCards: arr(db.progressCards).filter(d => eq(d.docNo)).slice(0, 1)
+      .map(d => ({ docNo: d.docNo, studentName: d.studentName })),
+    outward: arr(db.outward).filter(o => eq(o.applicationNo)).slice(0, 1)
+      .map(o => ({ applicationNo: o.applicationNo, subject: o.subject, letterType: o.letterType, status: o.status, outwardNo: o.outwardNo, dispatchDate: o.dispatchDate, date: o.date })),
+  };
+}
+
+function publicMarks(db, sats, dob, cls) {
+  const s = arr(db.students).find(x => digits(x.satsNo) === sats && x.dob === dob && String(x.className) === cls);
+  if (!s) return { students: [], marks: [], gradeLocks: {} };
+  const student = {};
+  for (const k of ['id', 'studentName', 'studentNameEn', 'fatherName', 'fatherNameEn', 'satsNo', 'dob', 'className']) student[k] = s[k];
+  const marks = arr(db.marks)
+    .filter(m => String(m.className) === cls && PUBLISHED.includes(m.status))
+    .map(m => ({ className: m.className, subject: m.subject, examName: m.examName, maxMarks: m.maxMarks, status: m.status, entries: arr(m.entries).filter(e => e.studentId === s.id) }))
+    .filter(m => m.entries.length);
+  return { students: [student], marks, gradeLocks: db.gradeLocks || {} };
+}
+
+function publicTraining(db, q) {
+  const key = (v) => low(v).replace(/\s+/g, '');
+  const mob = digits(q).slice(-10);
+  const hit = (x) => (!!x.hrmsId && key(x.hrmsId) === q) || (mob.length === 10 && digits(x.mobile).slice(-10) === mob);
+  const attCerts = arr(db.attCerts).filter(hit);
+  const attRegs = arr(db.attRegs).filter(hit);
+  const regIds = new Set(attRegs.map(r => r.id));
+  return { attCerts, attRegs, attMats: arr(db.attMats).filter(m => regIds.has(m.regId)), attTrainings: arr(db.attTrainings) };
+}
+
+// ======================= ಸಾರ್ವಜನಿಕ ಸಲ್ಲಿಕೆಗಳು (ಸಂಪರ್ಕ ಫಾರ್ಮ್, ತರಬೇತಿ ನೋಂದಣಿ, ಸಾಮಗ್ರಿ ಸ್ವೀಕೃತಿ) =======================
+// ಪ್ರತಿ ಸಲ್ಲಿಕೆ ಪ್ರತ್ಯೇಕ ಸಾಲು; ಲಾಗಿನ್ ಆದ ಸಿಬ್ಬಂದಿ ಓದುವಾಗ ಮುಖ್ಯ ಡೇಟಾಗೆ ಸೇರುತ್ತದೆ
+const WRITE_CAPS = { contact: 10, register: 150, material: 150 }; // ಒಂದು IP ಗೆ ದಿನಕ್ಕೆ
+const CONTACT_DAILY_CAP = 100;
+const FDA_NAME = 'Subrahmanya';
+
+async function entriesEnsure(env) {
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS public_entries (n INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, ukey TEXT UNIQUE, body TEXT)').run();
+}
+
+async function withEntries(env, text) {
+  await entriesEnsure(env);
+  const rows = (await env.DB.prepare('SELECT kind, body FROM public_entries ORDER BY n').all()).results;
+  if (!rows.length) return text;
+  let obj; try { obj = JSON.parse(text); } catch (e) { return text; }
+  const dead = obj.deletedIds || {}, have = {};
+  for (const r of rows) {
+    if (!Array.isArray(obj[r.kind])) obj[r.kind] = [];
+    if (!have[r.kind]) have[r.kind] = new Set(obj[r.kind].map(x => x && x.id));
+    const rec = JSON.parse(r.body);
+    if (!have[r.kind].has(rec.id) && !dead[r.kind + ':' + rec.id]) { obj[r.kind].push(rec); have[r.kind].add(rec.id); }
+  }
+  return JSON.stringify(obj);
+}
+
+async function addEntry(env, kind, ukey, rec) {
+  const r = await env.DB.prepare('INSERT OR IGNORE INTO public_entries (kind, ukey, body) VALUES (?, ?, ?)').bind(kind, ukey, JSON.stringify(rec)).run();
+  return r.meta.changes ? r.meta.last_row_id : 0;
+}
+
+async function notifyFda(env, text) {
+  const n = { id: 'pub' + crypto.randomUUID(), to: FDA_NAME, text, date: istDay(), ts: Date.now(), read: false };
+  await addEntry(env, 'notifications', n.id, n);
+}
+
+const touchMain = (env) => env.DB.prepare('UPDATE meta SET updated_at = ? WHERE id = ?').bind(new Date().toISOString(), MAIN_ID).run();
+const clean = (v, max) => alumniClean(v, max).replace(/[<>]/g, '');
+
+async function hitCount(env, key, ip) {
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS public_hits (day TEXT, ip TEXT, n INTEGER, PRIMARY KEY (day, ip))').run();
+  const row = await env.DB.prepare('INSERT INTO public_hits (day, ip, n) VALUES (?, ?, 1) ON CONFLICT(day, ip) DO UPDATE SET n = n + 1 RETURNING n').bind(istDay() + ':' + key, ip).first();
+  return row.n;
+}
+
+async function submitRoute(request, url, env, H, path) {
+  if (request.method !== 'POST') return reply({ error: 'not found' }, 404, H);
+  const kind = path.slice('/api/submit/'.length);
+  if (!Object.prototype.hasOwnProperty.call(WRITE_CAPS, kind)) return reply({ error: 'not found' }, 404, H);
+  const fail = (error, code, status) => reply({ ok: false, error, code }, status || 400, H);
+  const raw = await request.text();
+  if (raw.length > 4500000) return fail('ಫೈಲ್ ತುಂಬಾ ದೊಡ್ಡದು (3 MB ಒಳಗೆ ಇರಬೇಕು)', 'too_large', 413);
+  let b; try { b = JSON.parse(raw); } catch (e) { return fail('bad request'); }
+  if (!b || typeof b !== 'object') return fail('bad request');
+  const ip = request.headers.get('CF-Connecting-IP') || 'x';
+  if (await hitCount(env, kind, ip) > WRITE_CAPS[kind]) return fail('ಇಂದಿನ ಸಲ್ಲಿಕೆ ಮಿತಿ ಮುಗಿದಿದೆ. ನಾಳೆ ಪ್ರಯತ್ನಿಸಿ', 'ip_limit', 429);
+  const got = await getData(env, MAIN_ID);
+  if (!got) return fail('ಸೇವೆ ಸಿದ್ಧವಾಗಿಲ್ಲ', 'not_ready', 503);
+  const db = JSON.parse(await withEntries(env, got.text));
+  const id = 'pub' + crypto.randomUUID().replace(/-/g, '');
+  const today = istDay();
+
+  if (kind === 'contact') {
+    const name = clean(b.name, 100), email = clean(b.email, 120), msg = clean(b.msg, 1500);
+    let fileData = null, fileName = null, fileType = null;
+    if (b.fileData) {
+      const m = /^data:(application\/pdf|image\/jpeg|image\/png);base64,[A-Za-z0-9+\/]+={0,2}$/.exec(String(b.fileData));
+      if (!m) return fail('PDF ಅಥವಾ JPG/PNG ಫೈಲ್ ಮಾತ್ರ ಅನುಮತಿ', 'bad_file');
+      fileData = String(b.fileData); fileType = m[1];
+      fileName = clean(b.fileName, 120).replace(/["'&\\\/]/g, '_') || 'upload';
+    }
+    if (!name && !email && !msg && !fileData) return fail('ಸಂದೇಶ ಬರೆಯಿರಿ ಅಥವಾ ಫೈಲ್ ಲಗತ್ತಿಸಿ', 'empty');
+    if (await hitCount(env, 'contact_all', '*') > CONTACT_DAILY_CAP) return fail('ಇಂದಿನ ಸಲ್ಲಿಕೆ ಮಿತಿ ಮುಗಿದಿದೆ', 'global_cap', 429);
+    if (fileData) {
+      await putData(env, MAIN_ID + '_' + id, JSON.stringify({ d: fileData }), new Date().toISOString());
+      fileData = '@@blob:' + id;
+    }
+    const subject = (msg || (fileName ? 'Letter / application uploaded from website' : 'Website enquiry')) + (name ? ' — from ' + name : '') + (email ? ' (' + email + ')' : '');
+    const rec = { id, receivedDate: today, sentFromOffice: 'ಸಾರ್ವಜನಿಕ ವಿಚಾರಣೆ (Public Enquiry - Website)', letterNo: '', letterDate: today, subject, attachments: fileName || '', fileData, fileName, fileType, status: 'Draft', createdBy: 'Website', createdAt: today, history: [{ status: 'Draft', by: 'Website', at: today }] };
+    const n = await addEntry(env, 'inward', id, rec);
+    const num = 'W-' + String(n).padStart(4, '0');
+    rec.inwardNo = 'IN-' + num; rec.ackNo = 'ACK-' + num;
+    await env.DB.prepare('UPDATE public_entries SET body = ? WHERE n = ?').bind(JSON.stringify(rec), n).run();
+    await notifyFda(env, '📨 ವೆಬ್‌ಸೈಟ್ ಪತ್ರ/ವಿಚಾರಣೆ: ' + rec.inwardNo);
+    await touchMain(env);
+    return reply({ ok: true, ackNo: rec.ackNo }, 200, H);
+  }
+
+  if (kind === 'register') {
+    const type = b.type === 'ಅತಿಥಿ' ? 'ಅತಿಥಿ' : 'ಖಾಯಂ';
+    const o = { subject: clean(b.subject, 40), name: clean(b.name, 100), desig: clean(b.desig, 100), school: clean(b.school, 150), schoolCode: clean(b.schoolCode, 30), address: clean(b.address, 300), hrmsId: type === 'ಅತಿಥಿ' ? '' : clean(b.hrmsId, 30), type, mobile: digits(b.mobile) };
+    if (!['ಕನ್ನಡ', 'ವಿಜ್ಞಾನ'].includes(o.subject) || !o.name || !o.school || !o.address) return fail('ಎಲ್ಲಾ * ಕ್ಷೇತ್ರಗಳನ್ನು ತುಂಬಿ', 'missing');
+    if (o.mobile.length !== 10) return fail('ಮೊಬೈಲ್ ಸಂಖ್ಯೆ 10 ಅಂಕಿ ಇರಬೇಕು', 'bad_mobile');
+    const dup = 'ಈ HRMS ID / ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಈಗಾಗಲೇ ' + o.subject + ' ವಿಷಯಕ್ಕೆ ನೋಂದಾಯಿತವಾಗಿದೆ';
+    if (arr(db.attRegs).some(x => x.subject === o.subject && ((o.hrmsId && low(x.hrmsId) === low(o.hrmsId)) || digits(x.mobile) === o.mobile))) return fail(dup, 'duplicate', 409);
+    const ukey = 'reg:' + o.subject + ':' + o.mobile;
+    // ಈ ಹಿಂದೆ ಅಳಿಸಿದ ನೋಂದಣಿಯ ಹಳೆಯ ಸಾಲು ಮರುನೋಂದಣಿಯನ್ನು ತಡೆಯಬಾರದು
+    const old = await env.DB.prepare('SELECT body FROM public_entries WHERE ukey = ?').bind(ukey).first();
+    if (old && (db.deletedIds || {})['attRegs:' + JSON.parse(old.body).id]) await env.DB.prepare('DELETE FROM public_entries WHERE ukey = ?').bind(ukey).run();
+    const rec = Object.assign({ id, at: today, ts: Date.now() }, o);
+    if (!(await addEntry(env, 'attRegs', ukey, rec))) return fail(dup, 'duplicate', 409);
+    await notifyFda(env, '📝 ತರಬೇತಿ ನೋಂದಣಿ: ' + o.name + ' (' + o.subject + ')');
+    await touchMain(env);
+    return reply({ ok: true, record: rec }, 200, H);
+  }
+
+  // material
+  const mobile = digits(b.mobile).slice(-10);
+  const reg = arr(db.attRegs).find(x => x.id === b.regId && mobile.length === 10 && digits(x.mobile).slice(-10) === mobile);
+  if (!reg) return fail('ನೋಂದಣಿ ಕಂಡುಬಂದಿಲ್ಲ', 'no_reg', 404);
+  const done = 'ಸಾಮಗ್ರಿ ಈಗಾಗಲೇ ಸ್ವೀಕರಿಸಲಾಗಿದೆ';
+  if (arr(db.attMats).some(m => m.regId === reg.id)) return fail(done, 'duplicate', 409);
+  const ist = new Date(Date.now() + 19800000).toISOString();
+  const ts = ist.slice(8, 10) + '-' + ist.slice(5, 7) + '-' + ist.slice(0, 4) + ' ' + ist.slice(11, 19);
+  const yes = (v) => Number(v) === 1 ? 1 : 0;
+  const ukey = 'mat:' + reg.id;
+  await env.DB.prepare('DELETE FROM public_entries WHERE ukey = ?').bind(ukey).run();
+  const rec = { id, regId: reg.id, subject: reg.subject, hrmsId: reg.hrmsId, name: reg.name, desig: reg.desig || '', mobile: reg.mobile, pen: yes(b.pen), notebook: yes(b.notebook), xerox: yes(b.xerox), date: ts.slice(0, 10), signedAt: ts, signedBy: reg.name, ts: Date.now() };
+  if (!(await addEntry(env, 'attMats', ukey, rec))) return fail(done, 'duplicate', 409);
+  await notifyFda(env, '📦 ತರಬೇತಿ ನೋಂದಣಿ — ಸಾಮಗ್ರಿ ಸ್ವೀಕೃತಿ: ' + reg.name + ' (' + reg.subject + ')');
+  await touchMain(env);
+  return reply({ ok: true, record: rec }, 200, H);
+}
+
+async function publicRoute(request, url, env, H, path) {
+  if (request.method !== 'POST') return reply({ error: 'not found' }, 404, H);
+  let b; try { b = await request.json(); } catch (e) { return reply({ ok: false, error: 'bad request' }, 400, H); }
+  if (!b || typeof b !== 'object') return reply({ ok: false, error: 'bad request' }, 400, H);
+
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS public_hits (day TEXT, ip TEXT, n INTEGER, PRIMARY KEY (day, ip))').run();
+  const ip = request.headers.get('CF-Connecting-IP') || 'x';
+  const hits = await env.DB.prepare('INSERT INTO public_hits (day, ip, n) VALUES (?, ?, 1) ON CONFLICT(day, ip) DO UPDATE SET n = n + 1 RETURNING n').bind(istDay(), ip).first();
+  if (hits.n > PUBLIC_IP_CAP) return reply({ ok: false, error: 'ಇಂದಿನ ಪರಿಶೀಲನೆ ಮಿತಿ ಮುಗಿದಿದೆ', code: 'ip_limit' }, 429, H);
+
+  const got = await getData(env, MAIN_ID);
+  if (!got) return reply({ ok: false, error: 'ಮಾಹಿತಿ ಇಲ್ಲ' }, 503, H);
+  const db = JSON.parse(await withEntries(env, got.text));
+  const q = String(b.q || '').trim().slice(0, 200);
+  let data;
+  if (path === '/api/public/verify' && q) data = publicVerify(db, q);
+  else if (path === '/api/public/marks') {
+    const sats = digits(b.sats), dob = String(b.dob || ''), cls = String(b.className || '');
+    if (!sats || !dob || !cls) return reply({ ok: false, error: 'ಎಲ್ಲಾ ಮಾಹಿತಿ ನಮೂದಿಸಿ' }, 400, H);
+    data = publicMarks(db, sats, dob, cls);
+  } else if (path === '/api/public/training' && q.length >= 6) data = publicTraining(db, low(q).replace(/\s+/g, ''));
+  else return reply({ ok: false, error: 'bad request' }, 400, H);
+  return reply({ ok: true, data }, 200, H);
+}
+
 
 async function otpRoute(request, url, env, H, path) {
   if (!env.OTP_SECRET) return reply({ ok: false, error: 'OTP ಸೇವೆ ಸಿದ್ಧವಾಗಿಲ್ಲ', code: 'not_configured' }, 503, H);
@@ -554,6 +798,8 @@ export default {
       if (path.startsWith('/api/otp/')) return await otpRoute(request, url, env, H, path);
       if (path.startsWith('/api/email-otp/')) return await emailOtpRoute(request, url, env, H, path);
       if (path === '/api/alumni/submit') return await alumniSubmitRoute(request, url, env, H);
+      if (path.startsWith('/api/submit/')) return await submitRoute(request, url, env, H, path);
+      if (path.startsWith('/api/public/')) return await publicRoute(request, url, env, H, path);
       if (path.startsWith('/api/whatsapp/')) return await whatsappRoute(request, url, env, H, path);
       if (request.method === 'GET') {
         if (path === '/' || path === '/api/ping') return reply({ ok: true, store: 'cloudflare-d1', now: new Date().toISOString() }, 200, H);
@@ -567,9 +813,16 @@ export default {
 
         if (path === '/api/data') {
           if (!ID_RE.test(id)) return reply({ error: 'bad id' }, 400, H);
+          const authed = await isAuthed(request, url, env);
+          // ಅವಧಿ ಮುಗಿದ/ತಪ್ಪು ಲಾಗಿನ್ ಟೋಕನ್: ಸ್ಪಷ್ಟವಾಗಿ 401
+          if (!authed && request.headers.get('Authorization')) return reply({ error: 'session expired', code: 'no_session' }, 401, H);
+          if (!authed && id !== MAIN_ID && !(await isPublicBlob(env, id))) return reply({ error: 'login required' }, 401, H);
           const got = await getData(env, id);
           if (!got) return reply({ error: 'not found' }, 404, H);
-          const safeText = redactPasswordsJSON(got.text);
+          let safeText;
+          if (authed) safeText = redactPasswordsJSON(id === MAIN_ID ? await withEntries(env, await withAlumni(env, got.text)) : got.text);
+          else if (id === MAIN_ID) safeText = JSON.stringify(publicView(JSON.parse(got.text)));
+          else safeText = got.text;
           return new Response(safeText, { status: 200, headers: { ...H, 'Content-Type': 'application/json; charset=utf-8', 'X-Updated-At': got.updated_at } });
         }
 
@@ -621,6 +874,8 @@ export default {
                     const oldRec = oldUsers[name];
                     if (oldRec && typeof oldRec.password === 'string' && oldRec.password) {
                       incoming.users[name] = Object.assign({}, incoming.users[name], { password: oldRec.password });
+                    } else if (incoming.users[name] && incoming.users[name].password === '********') {
+                      delete incoming.users[name].password;
                     }
                   });
                   text = JSON.stringify(incoming);
