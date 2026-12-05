@@ -233,7 +233,7 @@ function renderAlumniReg(){
         <td>${esc(r.sats)}</td><td>${esc(r.admyear)}</td><td>${esc(r.admclass)}</td><td>${esc(r.passyear)}</td>
         <td>${esc(r.address)}</td><td>${esc(r.mobile)}</td><td>${esc(r.whatsapp)}</td><td>${esc(r.email)}</td><td>${esc(r.qualification)}</td><td>${esc(r.college)}</td><td>${esc(r.course)}</td><td>${esc(r.gradyear)}</td>
         <td>${esc(r.status)}</td><td>${esc(r.designation)}</td><td>${esc(r.orgname)}</td><td>${esc(r.worklocation)}</td><td>${esc(r.assoc)}</td><td>${esc(r.event)}</td><td>${esc(r.suggestion)}</td><td>${esc(r.place)}</td>
-        <td style="white-space:nowrap;"><button class="btn btn-sm btn-outline" onclick="alumniViewOne('${r.id}')">👁 View</button> <button class="btn btn-sm btn-gold" onclick="alumniPrintOne('${r.id}')">🖨️ Print</button></td>
+        <td style="white-space:nowrap;"><button class="btn btn-sm btn-outline" onclick="alumniViewOne('${r.id}')">👁 View</button> <button class="btn btn-sm btn-gold" onclick="alumniPrintOne('${r.id}')">🖨️ Print</button> ${CURRENT_USER.role==='fda'?`<button class="btn btn-sm btn-red" onclick="alumniDeleteOne('${r.id}')">🗑️ Delete</button>`:''}</td>
       </tr>`).join('') || '<tr class="empty-row"><td colspan="28">ಯಾವುದೇ ನೋಂದಣಿ ಇಲ್ಲ.</td></tr>'}
       </tbody></table></div>
     </div>
@@ -257,6 +257,19 @@ function alumniViewOne(id){
   html+='</div>';
   wrap.innerHTML=html;
   wrap.scrollIntoView({behavior:'smooth'});
+}
+
+function alumniDeleteOne(id){
+  if(CURRENT_USER.role!=='fda'){ showToast('⚠ ಈ ಕ್ರಿಯೆಗೆ ಅನುಮತಿ ಇಲ್ಲ'); return; }
+  const r=(DB.alumni||[]).find(x=>x.id===id); if(!r) return;
+  if(!confirm('"'+r.name+'" (ಅರ್ಜಿ ಸಂ. '+r.appNo+') ಅರ್ಜಿಯನ್ನು ಅಳಿಸಬೇಕೇ? ಈ ಕ್ರಿಯೆಯನ್ನು ರದ್ದುಗೊಳಿಸಲಾಗುವುದಿಲ್ಲ.')) return;
+  DB.alumni=(DB.alumni||[]).filter(x=>x.id!==id);
+  if(!DB.deletedIds) DB.deletedIds={};
+  DB.deletedIds['alumni:'+id]=Date.now();
+  saveDB();
+  const wrap=document.getElementById('alumniRegViewWrap'); if(wrap) wrap.innerHTML='';
+  showToast('✅ ಅರ್ಜಿ ಅಳಿಸಲಾಗಿದೆ');
+  renderAlumniReg();
 }
 
 function alumniExportExcel(){
