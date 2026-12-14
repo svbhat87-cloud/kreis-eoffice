@@ -751,3 +751,5 @@ tbody tr:hover{background:var(--surface-2);}
 .al-declaration{margin:22px 0 10px;font-size:12px;color:var(--muted);border-top:1px solid var(--border);padding-top:14px;line-height:1.6;}
 .al-appno-big{font-size:28px;font-weight:800;color:var(--navy);letter-spacing:1px;background:var(--gold-tint);border:1.5px dashed var(--gold);border-radius:10px;display:inline-block;padding:10px 24px;margin-top:6px;}
 @media (max-width:700px){ .al-grid{grid-template-columns:1fr;} .al-head{padding:16px 18px;} #alumniFormView,#alumniPreviewView,#alumniDoneView{padding:18px;} }
+.ht-link{ color:inherit; text-decoration:underline; cursor:pointer; }
+.ht-link.ht-hi{ background:#ffd400; color:#8b0000; font-weight:700; padding:3px 10px; border-radius:6px; }
