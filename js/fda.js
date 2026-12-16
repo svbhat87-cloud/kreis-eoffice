@@ -103,7 +103,9 @@ function siteUploadFile(){
 function siteDeleteFile(id){
   if(!confirm('ಈ ಫೈಲ್ ಅನ್ನು ವೆಬ್‌ಸೈಟ್‌ನಿಂದ ತೆಗೆಯುವುದೇ? (Recycle Bin ಗೆ ಹೋಗುತ್ತದೆ)')) return;
   const f=(DB.downloads||[]).find(x=>x.id===id); if(!f) return;
-  f.deleted=true; f.deletedAt=todayStr(); logAudit('Delete','Upload',id,f.title); saveDB(); renderSiteContent();
+  f.deleted=true; f.deletedAt=todayStr(); logAudit('Delete','Upload',id,f.title);
+  if(f.category==='notices') DB.sitePageBlocks=(DB.sitePageBlocks||[]).filter(b=>!(b.section==='notices'&&b.title===f.title));
+  saveDB(); renderSiteContent();
 }
 
 function renderSiteContent(){
@@ -142,10 +144,10 @@ function renderSiteContent(){
       </div>
       ${SITE_SEC==='notices'?`<label style="display:flex;gap:6px;align-items:center;margin-top:8px;font-weight:600;"><input type="checkbox" id="spf_hi" checked> ಮುಖಪುಟದಲ್ಲಿ ಪ್ರಮುಖ ಸೂಚನೆಯಾಗಿ ಹೈಲೈಟ್ ಮಾಡಿ (Highlight as Important)</label>`:''}
       <div class="form-actions"><button class="btn btn-primary" onclick="siteUploadFile()">📤 ಅಪ್‌ಲೋಡ್</button></div>
-      ${(()=>{ const cat=SITE_SEC; const fs=(DB.downloads||[]).filter(f=>!f.deleted&&f.category===cat); return fs.length?`<div class="table-wrap" style="margin-top:10px;"><table><thead><tr><th>ಶೀರ್ಷಿಕೆ</th><th>ಫೈಲ್</th><th>ದಿನಾಂಕ</th><th>Action</th></tr></thead><tbody>${fs.slice().reverse().map(f=>`<tr><td><b>${esc(f.title)}</b><br><span class="small-muted">${esc(f.desc||'')}</span></td><td>${esc(f.fileName||'')}</td><td>${fmtDate(f.uploadedAt)}</td><td class="actions-cell"><button class="btn btn-sm btn-outline" onclick="siteOpenFile('${f.id}')">👁</button><button class="btn btn-sm btn-outline" onclick="siteDeleteFile('${f.id}')">🗑</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="small-muted" style="margin-top:8px;">ಈ ಪುಟಕ್ಕೆ ಇನ್ನೂ ಯಾವುದೇ ಫೈಲ್ ಅಪ್‌ಲೋಡ್ ಆಗಿಲ್ಲ.</p>'; })()}
+      ${(()=>{ const cat=SITE_SEC; const fs=(DB.downloads||[]).filter(f=>!f.deleted&&f.category===cat); return fs.length?`<div class="table-wrap" style="margin-top:10px;"><table><thead><tr><th>ಶೀರ್ಷಿಕೆ</th><th>ಫೈಲ್</th><th>ದಿನಾಂಕ</th>${SITE_SEC==='notices'?'<th>ಹೈಲೈಟ್</th>':''}<th>Action</th></tr></thead><tbody>${fs.slice().reverse().map(f=>`<tr><td><b>${esc(f.title)}</b><br><span class="small-muted">${esc(f.desc||'')}</span></td><td>${esc(f.fileName||'')}</td><td>${fmtDate(f.uploadedAt)}</td>${SITE_SEC==='notices'?`<td><label class="site-sw"><input type="checkbox" ${f.hi?'checked':''} onchange="siteToggleHi('file','${f.id}',this.checked)"> ${f.hi?'ಹೌದು':'ಇಲ್ಲ'}</label></td>`:''}<td class="actions-cell"><button class="btn btn-sm btn-outline" onclick="siteOpenFile('${f.id}')">👁</button><button class="btn btn-sm btn-outline" onclick="siteDeleteFile('${f.id}')">🗑</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="small-muted" style="margin-top:8px;">ಈ ಪುಟಕ್ಕೆ ಇನ್ನೂ ಯಾವುದೇ ಫೈಲ್ ಅಪ್‌ಲೋಡ್ ಆಗಿಲ್ಲ.</p>'; })()}
     </div>
-    <div class="panel"><h3>📋 ಈ ಪುಟದ ವಿಭಾಗಗಳು (${list.length})</h3>
-      ${list.length?`<div class="table-wrap"><table><thead><tr><th>ಕ್ರಮ</th><th>ಶೀರ್ಷಿಕೆ</th><th>ಕೊನೆಯ ಬದಲಾವಣೆ</th><th>Action</th></tr></thead><tbody>${list.map(b=>`<tr><td>${b.order||0}</td><td><b>${esc(b.title||'(ಶೀರ್ಷಿಕೆ ಇಲ್ಲ)')}</b></td><td style="font-size:11.5px;">${esc(b.by||'')} · ${b.at?fmtDate(b.at):''}</td>
+    <div class="panel"><h3>📋 ${SITE_SEC==='notices'?'ಪ್ರಕಟಿತ ಬರಹಗಳು (Published Text)':'ಈ ಪುಟದ ವಿಭಾಗಗಳು'} (${list.length})</h3>
+      ${list.length?`<div class="table-wrap"><table><thead><tr><th>ಕ್ರಮ</th><th>ಶೀರ್ಷಿಕೆ</th><th>ಕೊನೆಯ ಬದಲಾವಣೆ</th>${SITE_SEC==='notices'?'<th>ಹೈಲೈಟ್</th>':''}<th>Action</th></tr></thead><tbody>${list.map(b=>`<tr><td>${b.order||0}</td><td><b>${esc(b.title||'(ಶೀರ್ಷಿಕೆ ಇಲ್ಲ)')}</b></td><td style="font-size:11.5px;">${esc(b.by||'')} · ${b.at?fmtDate(b.at):''}</td>${SITE_SEC==='notices'?`<td><label class="site-sw"><input type="checkbox" ${b.hi?'checked':''} onchange="siteToggleHi('block','${b.id}',this.checked)"> ${b.hi?'ಹೌದು':'ಇಲ್ಲ'}</label></td>`:''}
         <td class="actions-cell"><button class="btn btn-sm btn-outline" onclick="SITE_EDIT='${b.id}';renderSiteContent();window.scrollTo({top:0,behavior:'smooth'})">✏️ ಸಂಪಾದಿಸಿ</button><button class="btn btn-sm btn-outline" onclick="siteDelete('${b.id}')">🗑</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="small-muted">ಇನ್ನೂ ಯಾವುದೇ ವಿಷಯ ಬರೆದಿಲ್ಲ.</p>'}
     </div>`;
 }
@@ -193,6 +195,11 @@ function siteSave(){
     logAudit('Create','Upload',SITE_SEC,title); done();
   };
   r.readAsDataURL(file);
+}
+function siteToggleHi(kind,id,on){
+  if(!['fda','principal'].includes(CURRENT_USER.role)) return;
+  const o=kind==='file'?(DB.downloads||[]).find(x=>x.id===id):(DB.sitePageBlocks||[]).find(x=>x.id===id); if(!o) return;
+  o.hi=!!on; logAudit('Edit','SitePage',id,'Highlight '+(on?'ON':'OFF')+' — '+(o.title||'')); saveDB(); showToast(on?'✅ ಹೈಲೈಟ್ ಆನ್':'ಹೈಲೈಟ್ ಆಫ್'); renderSiteContent();
 }
 function siteDelete(id){
   if(!confirm('ಈ ವಿಭಾಗವನ್ನು ವೆಬ್‌ಸೈಟ್‌ನಿಂದ ತೆಗೆಯುವುದೇ?')) return;
