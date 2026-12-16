@@ -165,9 +165,72 @@ function renderMarksVerification(){
           </select>
         </div>
       </div>
-      <div class="form-actions"><button class="btn btn-primary" onclick="verifyStudentMarks()">🔍 ತಪಾಸಣೆ ಮಾಡಿ</button></div>
+      <div class="form-actions"><button class="btn btn-primary" onclick="mvVerifyGate()">🔍 ತಪಾಸಣೆ ಮಾಡಿ</button></div>
       <div id="mv_result" style="margin-top:12px;"></div>
     </div>`;
+}
+
+/* ===== ಅಂಕ ತಪಾಸಣೆ — ದುರ್ಬಳಕೆ ತಡೆಗೆ ಇ-ಮೇಲ್ OTP ಗೇಟ್ (ಒಂದು ಇ-ಮೇಲ್‌ಗೆ 24 ಗಂಟೆಗೆ ಒಮ್ಮೆ) ===== */
+let MVOTP_CID='', MVOTP_OID='', MVOTP_VERIFIED=false, MVOTP_CB=null;
+function mvVerifyGate(){
+  const sats=normSats(document.getElementById('mv_sats').value), dob=document.getElementById('mv_dob').value, cls=document.getElementById('mv_class').value;
+  if(!sats||!dob||!cls){ showToast('⚠ ಎಲ್ಲಾ ಮಾಹಿತಿ ನಮೂದಿಸಿ'); return; }
+  if(MVOTP_VERIFIED){ verifyStudentMarks(); return; }
+  mvOtpOpen(()=>{ MVOTP_VERIFIED=true; verifyStudentMarks(); });
+}
+function mvOtpCancel(){ document.getElementById('pwModalBg').classList.remove('show'); MVOTP_CB=null; }
+async function mvOtpOpen(onVerified){
+  MVOTP_CB=onVerified;
+  document.getElementById('pwModalBg').classList.add('show');
+  document.getElementById('pwModalBg').innerHTML=`<div class="modal" style="max-width:380px;text-align:center;">
+    <h3 style="margin:0 0 8px;">🔐 ಇ-ಮೇಲ್ OTP ಪರಿಶೀಲನೆ</h3>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">ದುರ್ಬಳಕೆ ತಡೆಯಲು ಫಲಿತಾಂಶ ನೋಡುವ ಮೊದಲು ನಿಮ್ಮ ಇ-ಮೇಲ್ ವಿಳಾಸಕ್ಕೆ OTP ಕಳುಹಿಸಲಾಗುವುದು (ಒಂದು ಇ-ಮೇಲ್‌ಗೆ 24 ಗಂಟೆಗೆ ಒಮ್ಮೆ ಮಾತ್ರ)</div>
+    <div id="mvotp_email_stage">
+      <div class="field"><input id="mvotp_email" type="email" placeholder="ನಿಮ್ಮ ಇ-ಮೇಲ್ ವಿಳಾಸ"></div>
+      <img id="mvotp_cap_img" style="height:50px;margin-bottom:6px;">
+      <div class="field"><input id="mvotp_cap_ans" placeholder="ಮೇಲಿನ ಅಂಕಿಗಳನ್ನು ನಮೂದಿಸಿ"></div>
+      <button class="btn btn-primary" onclick="mvOtpSend()">📧 OTP ಕಳುಹಿಸಿ</button>
+    </div>
+    <div id="mvotp_code_stage" style="display:none;">
+      <div class="field"><input id="mvotp_code" maxlength="6" placeholder="6 ಅಂಕಿಯ OTP"></div>
+      <button class="btn btn-primary" onclick="mvOtpVerify()">✅ ಪರಿಶೀಲಿಸಿ</button>
+    </div>
+    <div id="mvotp_msg" style="font-size:12px;margin-top:8px;"></div>
+    <div class="form-actions" style="justify-content:center;margin-top:10px;"><button class="btn btn-outline btn-sm" onclick="mvOtpCancel()">✕ ರದ್ದು</button></div>
+  </div>`;
+  await mvOtpLoadCaptcha();
+}
+async function mvOtpLoadCaptcha(){
+  const r=await alCfGet('/api/otp/captcha');
+  if(!r.ok){ document.getElementById('mvotp_msg').style.color='var(--red)'; document.getElementById('mvotp_msg').textContent='⚠ ಕ್ಯಾಪ್ಚಾ ಲೋಡ್ ಆಗಲಿಲ್ಲ'; return; }
+  MVOTP_CID=r.cid;
+  document.getElementById('mvotp_cap_img').src='data:image/svg+xml;utf8,'+encodeURIComponent(r.svg);
+  document.getElementById('mvotp_cap_ans').value='';
+}
+async function mvOtpSend(){
+  const email=(document.getElementById('mvotp_email').value||'').trim();
+  const cans=(document.getElementById('mvotp_cap_ans').value||'').trim();
+  const msg=document.getElementById('mvotp_msg'); msg.style.color='var(--muted)';
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ showToast('⚠ ಮಾನ್ಯ ಇ-ಮೇಲ್ ನಮೂದಿಸಿ'); return; }
+  if(!cans){ showToast('⚠ ಕ್ಯಾಪ್ಚಾ ಅಂಕಿ ನಮೂದಿಸಿ'); return; }
+  msg.textContent='ಕಳುಹಿಸುತ್ತಿದ್ದೇವೆ...';
+  const r=await cfSessionCall('/api/email-otp/send',{email,cid:MVOTP_CID,cans,purpose:'marksverify'});
+  if(!r.ok){ msg.style.color='var(--red)'; msg.textContent='⚠ '+(r.error||'ವಿಫಲ'); if(r.code==='bad_captcha') await mvOtpLoadCaptcha(); return; }
+  MVOTP_OID=r.oid;
+  document.getElementById('mvotp_email_stage').style.display='none';
+  document.getElementById('mvotp_code_stage').style.display='';
+  msg.style.color='var(--green)'; msg.textContent='✅ OTP ಕಳುಹಿಸಲಾಗಿದೆ — ಇ-ಮೇಲ್ ನೋಡಿ (5 ನಿಮಿಷ ಮಾನ್ಯ)';
+}
+async function mvOtpVerify(){
+  const code=(document.getElementById('mvotp_code').value||'').trim();
+  const msg=document.getElementById('mvotp_msg');
+  if(!/^\d{6}$/.test(code)){ showToast('⚠ 6 ಅಂಕಿಯ OTP ನಮೂದಿಸಿ'); return; }
+  const r=await cfSessionCall('/api/email-otp/verify',{oid:MVOTP_OID,code});
+  if(!r.ok){ msg.style.color='var(--red)'; msg.textContent='⚠ '+(r.error||'ಪರಿಶೀಲನೆ ವಿಫಲ'); return; }
+  document.getElementById('pwModalBg').classList.remove('show');
+  showToast('✅ ಇ-ಮೇಲ್ OTP ಪರಿಶೀಲಿಸಲಾಗಿದೆ');
+  const cb=MVOTP_CB; MVOTP_CB=null;
+  if(typeof cb==='function') cb();
 }
 
 function mvDobText(d){ const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m?(m[3]+'-'+m[2]+'-'+m[1]):(d||'—'); }

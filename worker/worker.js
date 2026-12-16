@@ -128,6 +128,8 @@ async function otpEnsure(env) {
     s('CREATE TABLE IF NOT EXISTS email_otp (id TEXT PRIMARY KEY, email TEXT, hash TEXT, exp INTEGER, tries INTEGER DEFAULT 0, used INTEGER DEFAULT 0)'),
     s('CREATE TABLE IF NOT EXISTS email_otp_log (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT, email TEXT, ip TEXT, ts INTEGER)'),
     s('CREATE INDEX IF NOT EXISTS email_otp_log_e ON email_otp_log (day, email)'),
+    s('CREATE TABLE IF NOT EXISTS mv_otp_log (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT, ts INTEGER)'),
+    s('CREATE INDEX IF NOT EXISTS mv_otp_log_e ON mv_otp_log (email, ts)'),
   ]);
   OTP_READY = true;
 }
@@ -383,14 +385,25 @@ async function emailOtpRoute(request, url, env, H, path) {
     if (await cnt('SELECT COUNT(*) AS n FROM email_otp_log WHERE day = ? AND ip = ?', day, ip) >= EMAIL_OTP_IP_CAP)
       return reply({ ok: false, error: 'ಈ ನೆಟ್‌ವರ್ಕ್‌ನಿಂದ ಹೆಚ್ಚು ವಿನಂತಿಗಳು. ನಂತರ ಪ್ರಯತ್ನಿಸಿ', code: 'ip_limit' }, 429, H);
 
+    const purpose = String(b.purpose || '').slice(0, 40);
+    if (purpose === 'marksverify') {
+      // ದುರ್ಬಳಕೆ ತಡೆಯಲು: ಒಂದು ಇ-ಮೇಲ್‌ಗೆ 24 ಗಂಟೆಗೆ ಒಂದೇ ಅಂಕ-ತಪಾಸಣೆ OTP
+      if (await cnt('SELECT COUNT(*) AS n FROM mv_otp_log WHERE email = ? AND ts > ?', email, t - 86400))
+        return reply({ ok: false, error: 'ಈ ಇ-ಮೇಲ್‌ಗೆ ಕಳೆದ 24 ಗಂಟೆಯಲ್ಲಿ ಈಗಾಗಲೇ ಅಂಕ ತಪಾಸಣೆ OTP ಕಳುಹಿಸಲಾಗಿದೆ. ನಾಳೆ ಪ್ರಯತ್ನಿಸಿ', code: 'mv_daily_limit' }, 429, H);
+    }
+
     const code = String(rnd(1000000)).padStart(6, '0'), oid = crypto.randomUUID();
     const hash = await sha256(env.OTP_SECRET + ':email:' + oid + ':' + code);
     const lg = await env.DB.prepare('INSERT INTO email_otp_log (day, email, ip, ts) VALUES (?, ?, ?, ?)').bind(day, email, ip, t).run();
+    let mvLg = null;
+    if (purpose === 'marksverify') mvLg = await env.DB.prepare('INSERT INTO mv_otp_log (email, ts) VALUES (?, ?)').bind(email, t).run();
     await env.DB.prepare('INSERT INTO email_otp (id, email, hash, exp) VALUES (?, ?, ?, ?)').bind(oid, email, hash, t + OTP_TTL).run();
     if (env.OTP_DRY_RUN === '1') return reply({ ok: true, oid, expires_in: OTP_TTL, dev_code: code }, 200, H);
     try { await sendOtpEmail(env, email, code); }
     catch (e) {
-      await env.DB.batch([env.DB.prepare('DELETE FROM email_otp WHERE id = ?').bind(oid), env.DB.prepare('DELETE FROM email_otp_log WHERE id = ?').bind(lg.meta.last_row_id)]);
+      const cleanup = [env.DB.prepare('DELETE FROM email_otp WHERE id = ?').bind(oid), env.DB.prepare('DELETE FROM email_otp_log WHERE id = ?').bind(lg.meta.last_row_id)];
+      if (mvLg) cleanup.push(env.DB.prepare('DELETE FROM mv_otp_log WHERE id = ?').bind(mvLg.meta.last_row_id));
+      await env.DB.batch(cleanup);
       console.error('email otp send failed', e.message);
       return reply({ ok: false, error: 'ಇ-ಮೇಲ್ OTP ಕಳುಹಿಸಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ', code: 'send_failed', detail: env.OTP_DEBUG === '1' ? e.message : undefined }, 502, H);
     }
