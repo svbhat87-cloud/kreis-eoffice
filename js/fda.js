@@ -128,6 +128,7 @@ function renderSiteContent(){
         ${tb('removeFormat','⌫ ಫಾರ್ಮ್ಯಾಟ್ ತೆಗೆ')}${tb('undo','↶')}${tb('redo','↷')}
       </div>
       <div id="sp_body" contenteditable="true" onpaste="sitePaste(event)" class="site-rich" style="min-height:240px;max-height:520px;overflow:auto;padding:12px 16px;border:1.5px solid var(--border);border-radius:8px;background:#fff;font-family:var(--font-kn);font-size:14.5px;line-height:1.75;">${ed?siteClean(ed.html):''}</div>
+      <div class="field" style="margin-top:8px;"><label>📎 PDF / ಚಿತ್ರ ಸೇರಿಸಿ (ಐಚ್ಛಿಕ, JPG/PNG, ಗರಿಷ್ಠ 3 MB) — ಇದೇ ಶೀರ್ಷಿಕೆಯೊಂದಿಗೆ ವೆಬ್‌ಸೈಟ್‌ಗೆ ಸೇರುತ್ತದೆ</label><input type="file" id="sp_file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" style="padding:6px;border:1.5px solid var(--border);border-radius:8px;width:100%;"></div>
       <div class="field" style="margin-top:8px;max-width:160px;"><label>ಕ್ರಮ ಸಂಖ್ಯೆ (Order)</label><input id="sp_order" type="number" value="${ed?(ed.order||0):(list.length+1)}"></div>
       <div class="form-actions" style="margin-top:10px;"><button class="btn btn-primary" onclick="siteSave()">💾 ಉಳಿಸಿ</button>${ed?`<button class="btn btn-outline" onclick="SITE_EDIT=null;renderSiteContent()">ರದ್ದು</button>`:''}
       <span class="small-muted" style="margin-left:8px;">ಚಿತ್ರ/PDF ಗಳಿಗೆ ಕೆಳಗಿನ "ಅಪ್‌ಲೋಡ್" ಭಾಗ ಬಳಸಿ.</span></div>
@@ -169,13 +170,27 @@ function siteSave(){
   const html=siteClean(document.getElementById('sp_body').innerHTML).trim();
   if(!title&&!html.replace(/<[^>]*>|&nbsp;|\s/g,'')){ showToast('⚠ ವಿಷಯ ಬರೆಯಿರಿ'); return; }
   const order=parseInt(document.getElementById('sp_order').value,10)||0;
+  const file=(document.getElementById('sp_file')||{}).files&&document.getElementById('sp_file').files[0];
+  if(file){
+    if(!/\.(pdf|jpe?g|png)$/i.test(file.name)){ showToast('⚠ PDF ಅಥವಾ JPG/PNG ಮಾತ್ರ'); return; }
+    if(file.size>3*1024*1024){ showToast('⚠ ಫೈಲ್ 3 MB ಗಿಂತ ಕಡಿಮೆ ಇರಬೇಕು'); return; }
+  }
   if(!DB.sitePageBlocks) DB.sitePageBlocks=[];
   let b=SITE_EDIT?DB.sitePageBlocks.find(x=>x.id===SITE_EDIT):null;
   if(b){ b.title=title; b.html=html; b.order=order; }
   else { b={id:uid(),section:SITE_SEC,title,html,order}; DB.sitePageBlocks.push(b); }
   b.by=CURRENT_USER.name; b.at=todayStr();
   logAudit(SITE_EDIT?'Edit':'Create','SitePage',b.id,SITE_SEC+' — '+title);
-  SITE_EDIT=null; saveDB(); showToast('✅ ವೆಬ್‌ಸೈಟ್‌ನಲ್ಲಿ ಪ್ರಕಟಿಸಲಾಗಿದೆ'); renderSiteContent();
+  SITE_EDIT=null;
+  const done=()=>{ saveDB(); showToast('✅ ವೆಬ್‌ಸೈಟ್‌ನಲ್ಲಿ ಪ್ರಕಟಿಸಲಾಗಿದೆ'); renderSiteContent(); };
+  if(!file){ done(); return; }
+  const r=new FileReader();
+  r.onload=e=>{
+    if(!DB.downloads) DB.downloads=[];
+    DB.downloads.push({id:uid(),category:SITE_SEC,title:title||file.name,desc:'',fileName:file.name,fileData:e.target.result,fileType:file.type||(/\.pdf$/i.test(file.name)?'application/pdf':'image/jpeg'),uploadedBy:CURRENT_USER.name,uploadedAt:todayStr(),deleted:false});
+    logAudit('Create','Upload',SITE_SEC,title); done();
+  };
+  r.readAsDataURL(file);
 }
 function siteDelete(id){
   if(!confirm('ಈ ವಿಭಾಗವನ್ನು ವೆಬ್‌ಸೈಟ್‌ನಿಂದ ತೆಗೆಯುವುದೇ?')) return;
