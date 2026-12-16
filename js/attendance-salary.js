@@ -1165,18 +1165,31 @@ function renderStaffAttendance(){
         <div style="border:1px solid var(--border);border-radius:10px;padding:14px;text-align:center;">
           <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">🌅 Morning</div>
           ${rec?.morningStatus?(rec.morningSig&&rec.morningStatus==='Present'?`<div style="display:flex;justify-content:center;">${cbDigiSign({signedBy:CURRENT_USER.name,signStamp:rec.morningSig.stamp,signHost:rec.morningSig.host,signIp:rec.morningSig.ip,signDevice:rec.morningSig.device,signDesig:CURRENT_USER.desig},'','Attendance - Morning')}</div>`:`${attBadge(rec.morningStatus)}<div style="font-size:10px;color:var(--muted);margin-top:6px;">${fmtDate(rec.morningSignedDate)} ${esc(rec.morningSignedAt||'')}${rec.enteredBy==='fda'?' (FDA Entry)':''}</div>`):
-          `<button class="btn btn-primary" onclick="staffSignAttendance('morning')">✍️ Digitally Sign (Morning)</button>`}
+          `<button class="btn btn-primary" onclick="staffSignAttendance('morning')">${isGuestStaff(CURRENT_USER.hrmsId)?'🔐 OTP + ✍️ Sign (Morning)':'✍️ Digitally Sign (Morning)'}</button>`}
         </div>
         <div style="border:1px solid var(--border);border-radius:10px;padding:14px;text-align:center;">
           <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">🌇 Afternoon</div>
           ${rec?.afternoonStatus?(rec.afternoonSig&&rec.afternoonStatus==='Present'?`<div style="display:flex;justify-content:center;">${cbDigiSign({signedBy:CURRENT_USER.name,signStamp:rec.afternoonSig.stamp,signHost:rec.afternoonSig.host,signIp:rec.afternoonSig.ip,signDevice:rec.afternoonSig.device,signDesig:CURRENT_USER.desig},'','Attendance - Afternoon')}</div>`:`${attBadge(rec.afternoonStatus)}<div style="font-size:10px;color:var(--muted);margin-top:6px;">${fmtDate(rec.afternoonSignedDate)} ${esc(rec.afternoonSignedAt||'')}${rec.enteredBy==='fda'?' (FDA Entry)':''}</div>`):
-          `<button class="btn btn-primary" onclick="staffSignAttendance('afternoon')">✍️ Digitally Sign (Afternoon)</button>`}
+          `<button class="btn btn-primary" onclick="staffSignAttendance('afternoon')">${isGuestStaff(CURRENT_USER.hrmsId)?'🔐 OTP + ✍️ Sign (Afternoon)':'✍️ Digitally Sign (Afternoon)'}</button>`}
         </div>
       </div>
     </div>
 
     <div class="panel">
       <h3>🗓 ಹಿಂದಿನ ದಿನಾಂಕದ ಹಾಜರಾತಿ ನಮೂದಿಸಿ (Previous Date)</h3>
+      ${isGuestStaff(CURRENT_USER.hrmsId)?`
+      <div class="small-muted" style="margin-bottom:8px;">⚠ ಅತಿಥಿ ಶಿಕ್ಷಕರಾಗಿ, ಹಿಂದಿನ ದಿನಾಂಕದ ಹಾಜರಾತಿಗೆ ಮೊದಲು ಪ್ರಾಂಶುಪಾಲರ ಅನುಮೋದನೆ ಕೋರಬೇಕು (ಇ-ಮೇಲ್ OTP ಮೂಲಕ). ಅನುಮೋದನೆಯ ನಂತರ ಇ-ಮೇಲ್ OTP ಮೂಲಕ ಸಹಿ ಮಾಡಿ ನಮೂದಿಸಬಹುದು.</div>
+      <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;">
+        <div class="field" style="margin:0;"><label>ದಿನಾಂಕ</label><input type="date" id="att_past_date" max="${esc(addDaysStr(today,-1))}" min="${esc(addDaysStr(today,-180))}"></div>
+        <label style="display:flex;gap:5px;align-items:center;font-size:13px;"><input type="checkbox" id="att_past_m" checked> 🌅 Morning</label>
+        <label style="display:flex;gap:5px;align-items:center;font-size:13px;"><input type="checkbox" id="att_past_a" checked> 🌇 Afternoon</label>
+        <div class="field" style="margin:0;flex:1;min-width:200px;"><label>ಕಾರಣ / ಷರಾ</label><input id="att_past_reason" placeholder="ಕಾರಣ ಬರೆಯಿರಿ"></div>
+        <button class="btn btn-gold" onclick="guestRequestPastAttendance()">🔐 OTP ಮೂಲಕ ಪ್ರಾಂಶುಪಾಲರಿಗೆ ಕೋರಿಕೆ ಕಳುಹಿಸಿ</button>
+      </div>
+      ${(()=>{ const reqs=(DB.guestAttReq||[]).filter(g=>g.hrmsId===CURRENT_USER.hrmsId).sort((a,b)=>String(b.reqSentAt||'').localeCompare(String(a.reqSentAt||'')));
+        if(!reqs.length) return '';
+        return `<div class="table-wrap" style="margin-top:12px;"><table><thead><tr><th>ದಿನಾಂಕ</th><th>ಸೆಷನ್</th><th>ಸ್ಥಿತಿ</th><th>Action</th></tr></thead><tbody>${reqs.map(g=>`<tr><td>${fmtDate(g.date)}</td><td>${esc((g.sessions||[]).join('+'))}</td><td><span class="badge ${g.status==='Approved'?'badge-ok':g.status==='Rejected'?'badge-bad':'badge-draft'}">${esc(g.status)}</span></td><td>${g.status==='Approved'&&!g.consumed?`<button class="btn btn-sm btn-primary" onclick="guestEnterApprovedPastAttendance('${g.id}')">🔐 OTP ಮೂಲಕ ಸಹಿ ಮಾಡಿ ನಮೂದಿಸಿ</button>`:(g.consumed?'✅ ನಮೂದಾಗಿದೆ':(g.status==='Rejected'?esc(g.rejectReason||''):'ಅನುಮೋದನೆಗೆ ಬಾಕಿ'))}</td></tr>`).join('')}</tbody></table></div>`; })()}
+      `:`
       <div class="small-muted" style="margin-bottom:8px;">ಮರೆತುಹೋದ ಹಿಂದಿನ ದಿನದ ಹಾಜರಾತಿಯನ್ನು ಇಲ್ಲಿ ನಮೂದಿಸಿ ಡಿಜಿಟಲ್ ಸಹಿ ಮಾಡಿ. (ಕಳೆದ 180 ದಿನಗಳೊಳಗೆ.) FDA ಗೆ ಸೂಚನೆ ಹೋಗುತ್ತದೆ; ಅನುಮೋದಿತ ತಿಂಗಳಿಗೆ ನಮೂದಿಸಿದರೆ FDA ವರದಿಯನ್ನು ಮರು-ಲೆಕ್ಕ ಹಾಕಬೇಕಾಗುತ್ತದೆ.</div>
       <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;">
         <div class="field" style="margin:0;"><label>ದಿನಾಂಕ</label><input type="date" id="att_past_date" max="${esc(addDaysStr(today,-1))}" min="${esc(addDaysStr(today,-180))}"></div>
@@ -1184,7 +1197,7 @@ function renderStaffAttendance(){
         <label style="display:flex;gap:5px;align-items:center;font-size:13px;"><input type="checkbox" id="att_past_a" checked> 🌇 Afternoon</label>
         <div class="field" style="margin:0;flex:1;min-width:200px;"><label>ಕಾರಣ / ಷರಾ (ಐಚ್ಛಿಕ)</label><input id="att_past_reason" placeholder="ಉದಾ: Sign ಮಾಡಲು ಮರೆತಿದ್ದೆ"></div>
         <button class="btn btn-primary" onclick="staffSignPastAttendance()">✍️ ಸಹಿ ಮಾಡಿ ನಮೂದಿಸಿ</button>
-      </div>
+      </div>`}
     </div>
 
     <div class="panel">
@@ -1216,6 +1229,7 @@ function renderStaffAttendance(){
 
 function addDaysStr(d,n){ const t=new Date(d+'T00:00:00'); t.setDate(t.getDate()+n); return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0'); }
 async function staffSignPastAttendance(){
+  if(isGuestStaff(CURRENT_USER.hrmsId)){ guestRequestPastAttendance(); return; }
   if(_signBusy) return;
   const date=document.getElementById('att_past_date')?.value||'';
   const wantM=document.getElementById('att_past_m')?.checked, wantA=document.getElementById('att_past_a')?.checked;
@@ -1250,7 +1264,127 @@ async function staffSignPastAttendance(){
   finally{ _signBusy=false; }
 }
 
+/* ===== ಅತಿಥಿ ಶಿಕ್ಷಕ (Guest Teacher) — ಇ-ಮೇಲ್ OTP ಗೇಟ್ (NIC e-Office style) ===== */
+let GOTP_CID='', GOTP_OID='', GOTP_CB=null;
+function guestOtpCancel(){ document.getElementById('pwModalBg').classList.remove('show'); GOTP_CB=null; }
+async function guestOtpOpen(onVerified){
+  const email=((DB.profiles||{})[CURRENT_USER.name]||{}).email;
+  if(!email){ showToast('⚠ ಮೊದಲು "Profile" ನಲ್ಲಿ ನಿಮ್ಮ ಇ-ಮೇಲ್ ವಿಳಾಸ ನಮೂದಿಸಿ ಸಲ್ಲಿಸಿ (ಅತಿಥಿ ಶಿಕ್ಷಕರಿಗೆ ಹಾಜರಾತಿಗೆ ಇ-ಮೇಲ್ OTP ಕಡ್ಡಾಯ)',6000); return; }
+  GOTP_CB=onVerified;
+  document.getElementById('pwModalBg').classList.add('show');
+  document.getElementById('pwModalBg').innerHTML=`<div class="modal" style="max-width:380px;text-align:center;">
+    <h3 style="margin:0 0 8px;">🔐 ಇ-ಮೇಲ್ OTP ಪರಿಶೀಲನೆ</h3>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">${esc(email)} ಗೆ OTP ಕಳುಹಿಸಲಾಗುವುದು</div>
+    <div id="gotp_cap_stage">
+      <img id="gotp_cap_img" style="height:50px;margin-bottom:6px;">
+      <div class="field"><input id="gotp_cap_ans" placeholder="ಮೇಲಿನ ಅಂಕಿಗಳನ್ನು ನಮೂದಿಸಿ"></div>
+      <button class="btn btn-primary" onclick="guestOtpSend()">📧 OTP ಕಳುಹಿಸಿ</button>
+    </div>
+    <div id="gotp_code_stage" style="display:none;">
+      <div class="field"><input id="gotp_code" maxlength="6" placeholder="6 ಅಂಕಿಯ OTP"></div>
+      <button class="btn btn-primary" onclick="guestOtpVerify()">✅ ಪರಿಶೀಲಿಸಿ</button>
+    </div>
+    <div id="gotp_msg" style="font-size:12px;margin-top:8px;"></div>
+    <div class="form-actions" style="justify-content:center;margin-top:10px;"><button class="btn btn-outline btn-sm" onclick="guestOtpCancel()">✕ ರದ್ದು</button></div>
+  </div>`;
+  await guestOtpLoadCaptcha();
+}
+async function guestOtpLoadCaptcha(){
+  const r=await alCfGet('/api/otp/captcha');
+  if(!r.ok){ document.getElementById('gotp_msg').style.color='var(--red)'; document.getElementById('gotp_msg').textContent='⚠ ಕ್ಯಾಪ್ಚಾ ಲೋಡ್ ಆಗಲಿಲ್ಲ'; return; }
+  GOTP_CID=r.cid;
+  document.getElementById('gotp_cap_img').src='data:image/svg+xml;utf8,'+encodeURIComponent(r.svg);
+  document.getElementById('gotp_cap_ans').value='';
+}
+async function guestOtpSend(){
+  const email=((DB.profiles||{})[CURRENT_USER.name]||{}).email;
+  const cans=(document.getElementById('gotp_cap_ans').value||'').trim();
+  const msg=document.getElementById('gotp_msg'); msg.style.color='var(--muted)';
+  if(!cans){ showToast('⚠ ಕ್ಯಾಪ್ಚಾ ಅಂಕಿ ನಮೂದಿಸಿ'); return; }
+  msg.textContent='ಕಳುಹಿಸುತ್ತಿದ್ದೇವೆ...';
+  const r=await cfSessionCall('/api/email-otp/send',{email,cid:GOTP_CID,cans});
+  if(!r.ok){ msg.style.color='var(--red)'; msg.textContent='⚠ '+(r.error||'ವಿಫಲ'); if(r.code==='bad_captcha') await guestOtpLoadCaptcha(); return; }
+  GOTP_OID=r.oid;
+  document.getElementById('gotp_cap_stage').style.display='none';
+  document.getElementById('gotp_code_stage').style.display='';
+  msg.style.color='var(--green)'; msg.textContent='✅ OTP ಕಳುಹಿಸಲಾಗಿದೆ — ಇ-ಮೇಲ್ ನೋಡಿ (5 ನಿಮಿಷ ಮಾನ್ಯ)';
+}
+async function guestOtpVerify(){
+  const code=(document.getElementById('gotp_code').value||'').trim();
+  const msg=document.getElementById('gotp_msg');
+  if(!/^\d{6}$/.test(code)){ showToast('⚠ 6 ಅಂಕಿಯ OTP ನಮೂದಿಸಿ'); return; }
+  const r=await cfSessionCall('/api/email-otp/verify',{oid:GOTP_OID,code});
+  if(!r.ok){ msg.style.color='var(--red)'; msg.textContent='⚠ '+(r.error||'ಪರಿಶೀಲನೆ ವಿಫಲ'); return; }
+  const cb=GOTP_CB; GOTP_CB=null;
+  document.getElementById('pwModalBg').classList.remove('show');
+  showToast('✅ ಇ-ಮೇಲ್ OTP ಪರಿಶೀಲಿಸಲಾಗಿದೆ');
+  if(typeof cb==='function') cb();
+}
+
+/* ===== ಅತಿಥಿ ಶಿಕ್ಷಕ — ಹಿಂದಿನ ದಿನಾಂಕ ಹಾಜರಾತಿ: ಪ್ರಾಂಶುಪಾಲರ ಅನುಮೋದನೆ ಕೋರಿಕೆ ===== */
+function guestRequestPastAttendance(){
+  const date=document.getElementById('att_past_date')?.value||'';
+  const wantM=document.getElementById('att_past_m')?.checked, wantA=document.getElementById('att_past_a')?.checked;
+  const reason=(document.getElementById('att_past_reason')?.value||'').trim();
+  const today=serverTodayStr();
+  if(!date){ showToast('⚠ ದಿನಾಂಕ ಆಯ್ಕೆ ಮಾಡಿ'); return; }
+  if(date>=today){ showToast('⚠ ಹಿಂದಿನ ದಿನಾಂಕ ಮಾತ್ರ ಆಯ್ಕೆ ಮಾಡಬಹುದು'); return; }
+  if(date<addDaysStr(today,-180)){ showToast('⚠ 180 ದಿನಗಳಿಗಿಂತ ಹಿಂದಿನ ದಿನಾಂಕಕ್ಕೆ FDA ಅನ್ನು ಸಂಪರ್ಕಿಸಿ'); return; }
+  if(!wantM&&!wantA){ showToast('⚠ Morning ಅಥವಾ Afternoon ಆಯ್ಕೆ ಮಾಡಿ'); return; }
+  const ex=getAttendanceRecord(date,CURRENT_USER.hrmsId);
+  const sessions=[wantM?'morning':null,wantA?'afternoon':null].filter(Boolean).filter(x=>!(ex&&ex[x+'Status']));
+  if(!sessions.length){ showToast('⚠ ಆ ದಿನಾಂಕಕ್ಕೆ ಈಗಾಗಲೇ ಹಾಜರಾತಿ ದಾಖಲಾಗಿದೆ'); return; }
+  if((DB.guestAttReq||[]).some(g=>g.hrmsId===CURRENT_USER.hrmsId&&g.date===date&&g.status!=='Rejected')){ showToast('⚠ ಈ ದಿನಾಂಕಕ್ಕೆ ಈಗಾಗಲೇ ಕೋರಿಕೆ ಸಲ್ಲಿಸಲಾಗಿದೆ'); return; }
+  guestOtpOpen(()=>guestSubmitPastAttendanceRequest(date,sessions,reason));
+}
+async function guestSubmitPastAttendanceRequest(date,sessions,reason){
+  showToast('⏳ ...');
+  const ts=await getServerTimeStamp();
+  const m={}; await cbSignMeta(m,ts);
+  if(!DB.guestAttReq) DB.guestAttReq=[];
+  const g={id:'GA'+Date.now(),hrmsId:CURRENT_USER.hrmsId,staffName:CURRENT_USER.name,staffDesig:CURRENT_USER.desig,date,sessions,reason,
+    status:'Sent to Principal',reqSentAt:ts.date+' '+ts.time,reqSig:{stamp:m.signStamp,host:m.signHost,ip:m.signIp,device:m.signDevice}};
+  DB.guestAttReq.push(g);
+  logAudit('Request Sent','GuestAttendance',g.id,fmtDate(date)+' ('+sessions.join('+')+') — '+reason);
+  staffNamesForRole('principal').forEach(n=>pushNotification(n,`🗓️ ${CURRENT_USER.name} — ${fmtDate(date)} ಹಿಂದಿನ ದಿನಾಂಕದ ಹಾಜರಾತಿಗೆ ಅನುಮೋದನೆ ಕೋರಿದ್ದಾರೆ`));
+  saveDB();
+  showToast('✅ ಕೋರಿಕೆ ಪ್ರಾಂಶುಪಾಲರಿಗೆ ಕಳುಹಿಸಲಾಗಿದೆ');
+  renderStaffAttendance();
+}
+async function guestEnterApprovedPastAttendance(reqId){
+  guestOtpOpen(()=>guestDoApprovedPastAttendance(reqId));
+}
+async function guestDoApprovedPastAttendance(reqId){
+  const g=(DB.guestAttReq||[]).find(x=>x.id===reqId);
+  if(!g||g.status!=='Approved'||g.consumed){ showToast('⚠ ಈ ಕೋರಿಕೆ ಲಭ್ಯವಿಲ್ಲ'); return; }
+  if(_signBusy) return; _signBusy=true;
+  try{
+    showToast('⏳ Sign ಮಾಡಲಾಗುತ್ತಿದೆ...');
+    const ts=await getServerTimeStamp();
+    const rec=getOrCreateAttendance(g.date, CURRENT_USER.hrmsId, CURRENT_USER.name);
+    const sessions=(g.sessions||[]).filter(x=>!(rec&&rec[x+'Status']));
+    if(!sessions.length){ showToast('⚠ ಆ ದಿನಾಂಕಕ್ಕೆ ಈಗಾಗಲೇ ಹಾಜರಾತಿ ದಾಖಲಾಗಿದೆ'); return; }
+    for(const ses of sessions){
+      rec[ses+'Status']='Present';
+      const m={}; await cbSignMeta(m,ts); rec[ses+'Sig']={stamp:m.signStamp,host:m.signHost,ip:m.signIp,device:m.signDevice};
+      rec[ses+'SignedAt']=ts.time; rec[ses+'SignedDate']=ts.date; rec[ses+'ServerTime']=ts.server;
+    }
+    if(!rec.enteredBy) rec.enteredBy='self';
+    rec.backdated=true; rec.backdatedOn=ts.date+' '+ts.time; if(g.reason) rec.backdatedReason=g.reason;
+    g.consumed=true; g.consumedAt=ts.date+' '+ts.time;
+    logAudit('Teacher E-Signature','Attendance',rec.id,'Guest — Principal-approved previous date '+g.date+' ('+sessions.join('+')+') entered (OTP verified) on '+ts.date+' '+ts.time);
+    staffNamesForRole('fda').forEach(n=>pushNotification(n,`🗓 ${CURRENT_USER.name} (ಅತಿಥಿ) — ${fmtDate(g.date)} ಅನುಮೋದಿತ ಹಿಂದಿನ ದಿನಾಂಕದ ಹಾಜರಾತಿ ನಮೂದಿಸಿದ್ದಾರೆ`));
+    saveDB(); showToast('✅ '+fmtDate(g.date)+' ಹಾಜರಾತಿ ದಾಖಲಾಗಿದೆ');
+    renderStaffAttendance();
+  }catch(e){ console.error(e); showToast('❌ ಆಗಲಿಲ್ಲ: '+(e&&e.message?e.message:e),6000); }
+  finally{ _signBusy=false; }
+}
+
 async function staffSignAttendance(session){
+  if(isGuestStaff(CURRENT_USER.hrmsId)){ guestOtpOpen(()=>staffSignAttendanceDo(session)); return; }
+  staffSignAttendanceDo(session);
+}
+async function staffSignAttendanceDo(session){
   if(_signBusy) return;
   _signBusy=true;
   try{

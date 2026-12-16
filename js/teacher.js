@@ -126,11 +126,22 @@ function submitProfile(){
   navigate('profile');
 }
 
+function isGuestStaff(hrmsId){ return !!(DB.guestFlags && DB.guestFlags[hrmsId]); }
+function toggleGuestFlag(hrmsId){
+  const st=staffByHrms(hrmsId); if(!st) return;
+  if(!DB.guestFlags) DB.guestFlags={};
+  const now=!DB.guestFlags[hrmsId];
+  if(now){ if(!confirm(st.name+' ಅನ್ನು "ಅತಿಥಿ ಶಿಕ್ಷಕ (Guest Teacher)" ಎಂದು ಗುರುತಿಸಬೇಕೇ?\nಇನ್ನು ಮುಂದೆ ಹಾಜರಾತಿ ದಾಖಲಿಸಲು ಇ-ಮೇಲ್ OTP ಕಡ್ಡಾಯ, ಮತ್ತು ಹಿಂದಿನ ದಿನಾಂಕದ ಹಾಜರಾತಿಗೆ ಪ್ರಾಂಶುಪಾಲರ ಅನುಮೋದನೆ ಕಡ್ಡಾಯ.')) return; DB.guestFlags[hrmsId]=true; }
+  else { delete DB.guestFlags[hrmsId]; }
+  saveDB();
+  showToast(now?'✅ ಅತಿಥಿ ಶಿಕ್ಷಕ ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ':'✅ ಅತಿಥಿ ಶಿಕ್ಷಕ ಗುರುತು ತೆಗೆಯಲಾಗಿದೆ');
+  renderStaffDetails();
+}
 function renderStaffDetails(){
   document.getElementById('content').innerHTML=`
     <div class="page-head"><h2>ಸಿಬ್ಬಂದಿ ವಿವರಗಳು (Staff Details)</h2><div class="desc">ಶಿಕ್ಷಕರು ಸಲ್ಲಿಸಿದ ವೈಯಕ್ತಿಕ ಪ್ರೊಫೈಲ್‌ಗಳ ಸ್ಥಿತಿ</div></div>
-    <div class="panel"><div class="table-wrap"><table><thead><tr><th>HRMS ID</th><th>ಹೆಸರು</th><th>ಹುದ್ದೆ</th><th>ಮೊಬೈಲ್ ಸಂಖ್ಯೆ</th><th>ಸ್ಥಿತಿ</th><th>ಸಲ್ಲಿಸಿದ ದಿನಾಂಕ</th><th>Action</th></tr></thead>
-    <tbody>${STAFF.map(s=>{ const p=DB.profiles[s.name]; return `<tr><td>${esc(s.hrmsId)}</td><td>${esc(s.name)}</td><td>${esc(s.desig)}</td><td>${esc(s.mobile&&s.mobile!=='—'?s.mobile:'—')}</td><td><span class="badge ${p&&p.status==='Submitted'?'badge-ok':'badge-draft'}">${p&&p.status==='Submitted'?'Submitted':'Pending'}</span></td><td>${p?fmtDate(p.submittedAt):'—'}</td><td style="white-space:nowrap;">${p?`<button class="btn btn-sm btn-outline" onclick="viewStaffProfile('${esc(s.name)}')">View</button> `:''}<button class="btn btn-sm btn-outline" onclick="editStaffMobile('${esc(s.hrmsId)}')">✏️ ಮೊಬೈಲ್</button></td></tr>`; }).join('')}</tbody></table></div></div>
+    <div class="panel"><div class="table-wrap"><table><thead><tr><th>HRMS ID</th><th>ಹೆಸರು</th><th>ಹುದ್ದೆ</th><th>ಮೊಬೈಲ್ ಸಂಖ್ಯೆ</th><th>ಇ-ಮೇಲ್</th><th>ಅತಿಥಿ ಶಿಕ್ಷಕ</th><th>ಸ್ಥಿತಿ</th><th>ಸಲ್ಲಿಸಿದ ದಿನಾಂಕ</th><th>Action</th></tr></thead>
+    <tbody>${STAFF.map(s=>{ const p=DB.profiles[s.name]; const guest=isGuestStaff(s.hrmsId); return `<tr><td>${esc(s.hrmsId)}</td><td>${esc(s.name)}</td><td>${esc(s.desig)}</td><td>${esc(s.mobile&&s.mobile!=='—'?s.mobile:'—')}</td><td style="font-size:11.5px;">${esc((p&&p.email)||'—')}</td><td><button class="btn btn-sm ${guest?'btn-gold':'btn-outline'}" onclick="toggleGuestFlag('${esc(s.hrmsId)}')">${guest?'✅ ಅತಿಥಿ':'— ಅಲ್ಲ'}</button></td><td><span class="badge ${p&&p.status==='Submitted'?'badge-ok':'badge-draft'}">${p&&p.status==='Submitted'?'Submitted':'Pending'}</span></td><td>${p?fmtDate(p.submittedAt):'—'}</td><td style="white-space:nowrap;">${p?`<button class="btn btn-sm btn-outline" onclick="viewStaffProfile('${esc(s.name)}')">View</button> `:''}<button class="btn btn-sm btn-outline" onclick="editStaffMobile('${esc(s.hrmsId)}')">✏️ ಮೊಬೈಲ್</button></td></tr>`; }).join('')}</tbody></table></div></div>
     <div id="staffProfileView"></div>`;
 }
 function editStaffMobile(hrmsId){

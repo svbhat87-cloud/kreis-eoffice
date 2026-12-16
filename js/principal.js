@@ -15,6 +15,7 @@ function principalPendingItems(){
   (DB.cashbookSigns||[]).filter(x=>x.status==='Submitted').forEach(x=>add('💵','ನಗದು ಪುಸ್ತಕ',(typeof cbMonthLabel==='function'?cbMonthLabel(x.month):x.month)+' — ಅನುಮೋದನೆ ಬಾಕಿ',x.submittedBy||'FDA',x.submittedAt,'cashbook'));
   (DB.cashbookRangeSigns||[]).filter(x=>x.status==='Submitted').forEach(x=>add('💵','ನಗದು ಪುಸ್ತಕ',(x.from?fmtDate(x.from)+' → '+fmtDate(x.to):'ದಿನಾಂಕ ಶ್ರೇಣಿ')+' — ಅನುಮೋದನೆ ಬಾಕಿ',x.submittedBy||'FDA',x.submittedAt,'cashbook'));
   (DB.dutyAllotments||[]).filter(sp).forEach(d=>add('📋','ಕರ್ತವ್ಯ ನಿಯೋಜನೆ',(d.staffName||'')+' — '+(d.dutyType||''),d.createdBy||'FDA',d.createdAt,'dutyapprove'));
+  (DB.guestAttReq||[]).filter(sp).forEach(g=>add('🗓️','ಅತಿಥಿ ಶಿಕ್ಷಕ — ಹಿಂದಿನ ದಿನಾಂಕ ಹಾಜರಾತಿ',(g.staffName||'')+' — '+fmtDate(g.date)+' ('+(g.sessions||[]).join('+')+')',g.staffName,g.reqSentAt,'guestattapprove'));
   (DB.progressCards||[]).filter(sp).forEach(c=>add('📄','ಪ್ರಗತಿ ಪತ್ರಿಕೆ',(c.studentName||'')+' ('+c.className+'ನೇ)',c.classTeacherName||'',c.classTeacherSignedAt,'pcsign'));
   (DB.stDocuments||[]).filter(sp).forEach(d=>add('📜',d.docType||'SC/TC',d.studentName||'',d.sentBy||'FDA',d.sentAt,'sctcsign'));
   (DB.stockMonthly||[]).filter(sp).forEach(m=>add('📦','ಸಾಮಗ್ರಿ ವಹಿ',typeof stkRecLabel==='function'?stkRecLabel(m):m.month,m.sentBy||'FDA',m.sentAt,'stock'));
@@ -319,6 +320,54 @@ function rejectDutyOrder(id){
   d.status='Rejected'; d.rejectReason=reason; saveDB();
   pushNotification(d.createdBy,'❌ ಕರ್ತವ್ಯ Rejected: '+d.staffName+' — '+reason);
   showToast('↩ Rejected: '+reason); navigate('dutyapprove');
+}
+
+/* ===== ಅತಿಥಿ ಶಿಕ್ಷಕ — ಹಿಂದಿನ ದಿನಾಂಕದ ಹಾಜರಾತಿ ಅನುಮೋದನೆ (NIC e-Office style) ===== */
+function renderGuestAttApprove(){
+  if(!DB.guestAttReq) DB.guestAttReq=[];
+  const pending=DB.guestAttReq.filter(g=>g.status==='Sent to Principal').sort((a,b)=>String(a.reqSentAt||'').localeCompare(String(b.reqSentAt||'')));
+  const done=DB.guestAttReq.filter(g=>g.status!=='Sent to Principal').sort((a,b)=>String(b.decidedAt||'').localeCompare(String(a.decidedAt||''))).slice(0,20);
+  document.getElementById('content').innerHTML=`
+    <div class="page-head"><h2>🗓️ ಅತಿಥಿ ಶಿಕ್ಷಕ — ಹಿಂದಿನ ದಿನಾಂಕ ಹಾಜರಾತಿ ಅನುಮೋದನೆ</h2>
+    <div class="desc">ಅತಿಥಿ ಶಿಕ್ಷಕರು ಕಳುಹಿಸಿದ ಹಿಂದಿನ ದಿನಾಂಕದ ಹಾಜರಾತಿ ನಮೂದಿಸುವ ಕೋರಿಕೆಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಅನುಮೋದಿಸಿ/ತಿರಸ್ಕರಿಸಿ</div></div>
+    ${!pending.length?'<div class="panel"><div class="small-muted" style="text-align:center;padding:20px;">✅ ಅನುಮೋದನೆ ಬಾಕಿ ಇರುವ ಕೋರಿಕೆಗಳಿಲ್ಲ.</div></div>':''}
+    ${pending.map(g=>`<div class="panel">
+      <h3>${esc(g.staffName)} — ${fmtDate(g.date)}</h3>
+      <div class="form-grid">
+        <div class="kv"><b>HRMS ID</b>${esc(g.hrmsId)}</div>
+        <div class="kv"><b>ಸೆಷನ್</b>${esc((g.sessions||[]).join(' + '))}</div>
+        <div class="kv"><b>ಕಾರಣ</b>${esc(g.reason||'—')}</div>
+        <div class="kv"><b>ಕೋರಿಕೆ ಕಳುಹಿಸಿದ ದಿನಾಂಕ</b>${esc(g.reqSentAt||'')}</div>
+      </div>
+      <div style="margin:8px 0;">${cbDigiSign({signedBy:g.staffName,signStamp:g.reqSig&&g.reqSig.stamp,signHost:g.reqSig&&g.reqSig.host,signIp:g.reqSig&&g.reqSig.ip,signDevice:g.reqSig&&g.reqSig.device,signDesig:g.staffDesig},'',' ಕೋರಿಕೆ — ಇ-ಮೇಲ್ OTP ಪರಿಶೀಲಿತ')}</div>
+      <div class="form-actions">
+        <button class="btn btn-primary" onclick="approveGuestAttReq('${g.id}')">✍️ E-Sign & Approve</button>
+        <button class="btn btn-red btn-sm" onclick="rejectGuestAttReq('${g.id}')">✕ Reject</button>
+      </div>
+    </div>`).join('')}
+    ${done.length?`<div class="panel"><h3>ಇತ್ತೀಚಿನ ನಿರ್ಧಾರಗಳು</h3><div class="table-wrap"><table><thead><tr><th>ಶಿಕ್ಷಕ</th><th>ದಿನಾಂಕ</th><th>ಸ್ಥಿತಿ</th><th>ನಿರ್ಧಾರ ದಿನಾಂಕ</th></tr></thead>
+    <tbody>${done.map(g=>`<tr><td>${esc(g.staffName)}</td><td>${fmtDate(g.date)}</td><td><span class="badge ${g.status==='Approved'?'badge-ok':'badge-draft'}">${esc(g.status)}</span></td><td>${esc(g.decidedAt||'')}</td></tr>`).join('')}</tbody></table></div></div>`:''}`;
+}
+async function approveGuestAttReq(id){
+  const g=(DB.guestAttReq||[]).find(x=>x.id===id); if(!g) return;
+  showToast('⏳ ...');
+  const ts=await getServerTimeStamp();
+  g.status='Approved'; g.decidedAt=ts.date+' '+ts.time;
+  const m={}; await cbSignMeta(m,ts); g.pSig={stamp:m.signStamp,host:m.signHost,ip:m.signIp,device:m.signDevice};
+  g.principalName=CURRENT_USER.name;
+  saveDB();
+  pushNotification(g.staffName,'✅ '+fmtDate(g.date)+' ಹಿಂದಿನ ದಿನಾಂಕದ ಹಾಜರಾತಿ ಕೋರಿಕೆ Principal ಅನುಮೋದಿಸಿದ್ದಾರೆ — ಈಗ OTP ಮೂಲಕ ಸಹಿ ಮಾಡಿ ನಮೂದಿಸಬಹುದು');
+  showToast('✅ Approved');
+  navigate('guestattapprove');
+}
+function rejectGuestAttReq(id){
+  const g=(DB.guestAttReq||[]).find(x=>x.id===id); if(!g) return;
+  const reason=prompt('Reject ಕಾರಣ (ಕಡ್ಡಾಯ):')||'';
+  if(!reason){ showToast('⚠ ಕಾರಣ ನಮೂದಿಸಿ'); return; }
+  g.status='Rejected'; g.rejectReason=reason; g.decidedAt=todayStr();
+  saveDB();
+  pushNotification(g.staffName,'❌ '+fmtDate(g.date)+' ಹಿಂದಿನ ದಿನಾಂಕದ ಹಾಜರಾತಿ ಕೋರಿಕೆ Rejected — '+reason);
+  showToast('↩ Rejected'); navigate('guestattapprove');
 }
 
 function renderAdminCharge(){
