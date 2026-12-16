@@ -17,7 +17,7 @@ function homeNav(section,el){
   let html='';
   if(section==='downloads'){
     const files=(DB.downloads||[]).filter(f=>!f.deleted&&(f.category==='downloads'||f.category==='notices'));
-    html=`<div class="placeholder-panel">${sitePageBlocksHTML('downloads')}<div class="panel"><h3>⬇ Downloads & Notices</h3>
+    html=`<div class="placeholder-panel">${sitePageBlocksHTML('notices')}${sitePageBlocksHTML('downloads')}<div class="panel"><h3>⬇ Downloads & Notices</h3>
       ${files.length?`<div class="table-wrap"><table><thead><tr><th>ಶೀರ್ಷಿಕೆ</th><th>ವಿಭಾಗ</th><th>ದಿನಾಂಕ</th><th>Download</th></tr></thead>
       <tbody>${files.map(f=>`<tr><td><b>${esc(f.title)}</b><br><span class="small-muted">${esc(f.desc||'')}</span></td>
         <td><span class="badge badge-info">${esc(f.category)}</span></td><td>${fmtDate(f.uploadedAt)}</td>

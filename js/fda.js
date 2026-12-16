@@ -23,7 +23,7 @@ function dashCardsFDA(ctx){
    Website pages — NIC-style content written by FDA / Principal
    Data: DB.sitePageBlocks = [{id,section,title,html,order,by,at}]
    ===================================================================== */
-const SITE_SECTIONS={about:'🏛 ನಮ್ಮ ಬಗ್ಗೆ (About Us)',academics:'📖 ಶೈಕ್ಷಣಿಕ (Academics)',facilities:'🏢 ಸೌಲಭ್ಯಗಳು (Facilities)',students:'👨‍🎓 ವಿದ್ಯಾರ್ಥಿ ಮಾಹಿತಿ',downloads:'⬇ ಡೌನ್‌ಲೋಡ್ / ಸೂಚನೆಗಳು'};
+const SITE_SECTIONS={about:'🏛 ನಮ್ಮ ಬಗ್ಗೆ (About Us)',academics:'📖 ಶೈಕ್ಷಣಿಕ (Academics)',facilities:'🏢 ಸೌಲಭ್ಯಗಳು (Facilities)',students:'👨‍🎓 ವಿದ್ಯಾರ್ಥಿ ಮಾಹಿತಿ',downloads:'⬇ ಡೌನ್‌ಲೋಡ್ / ಸೂಚನೆಗಳು',notices:'📢 ಸುದ್ದಿ ಪಟ್ಟಿ (ಹಳದಿ ಮಿನುಗುವ ಸಾಲು)'};
 let SITE_SEC='about', SITE_EDIT=null;
 function siteClean(html,noAlign){
   const ALLOW={P:1,BR:1,B:1,STRONG:1,I:1,EM:1,U:1,H2:1,H3:1,H4:1,UL:1,OL:1,LI:1,A:1,TABLE:1,THEAD:1,TBODY:1,TR:1,TH:1,TD:1,DIV:1,SPAN:1,BLOCKQUOTE:1,HR:1,SUB:1,SUP:1};
@@ -95,7 +95,7 @@ function siteUploadFile(){
   const r=new FileReader();
   r.onload=e=>{
     if(!DB.downloads) DB.downloads=[];
-    DB.downloads.push({id:uid(),category:SITE_SEC,title,desc,fileName:file.name,fileData:e.target.result,fileType:file.type||(/\.pdf$/i.test(file.name)?'application/pdf':'image/jpeg'),uploadedBy:CURRENT_USER.name,uploadedAt:todayStr(),deleted:false});
+    DB.downloads.push({id:uid(),category:SITE_SEC,title,desc,fileName:file.name,fileData:e.target.result,fileType:file.type||(/\.pdf$/i.test(file.name)?'application/pdf':'image/jpeg'),uploadedBy:CURRENT_USER.name,uploadedAt:todayStr(),deleted:false,hi:!!(document.getElementById('spf_hi')||{}).checked});
     logAudit('Create','Upload',SITE_SEC,title); saveDB(); showToast('✅ ಅಪ್‌ಲೋಡ್ ಆಯಿತು — ವೆಬ್‌ಸೈಟ್‌ನಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ'); renderSiteContent();
   };
   r.readAsDataURL(file);
@@ -129,6 +129,7 @@ function renderSiteContent(){
       </div>
       <div id="sp_body" contenteditable="true" onpaste="sitePaste(event)" class="site-rich" style="min-height:240px;max-height:520px;overflow:auto;padding:12px 16px;border:1.5px solid var(--border);border-radius:8px;background:#fff;font-family:var(--font-kn);font-size:14.5px;line-height:1.75;">${ed?siteClean(ed.html):''}</div>
       <div class="field" style="margin-top:8px;"><label>📎 PDF / ಚಿತ್ರ ಸೇರಿಸಿ (ಐಚ್ಛಿಕ, JPG/PNG, ಗರಿಷ್ಠ 3 MB) — ಇದೇ ಶೀರ್ಷಿಕೆಯೊಂದಿಗೆ ವೆಬ್‌ಸೈಟ್‌ಗೆ ಸೇರುತ್ತದೆ</label><input type="file" id="sp_file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" style="padding:6px;border:1.5px solid var(--border);border-radius:8px;width:100%;"></div>
+      ${SITE_SEC==='notices'?`<label style="display:flex;gap:6px;align-items:center;margin-top:8px;font-weight:600;"><input type="checkbox" id="sp_hi" checked> 🟡 ಮುಖಪುಟದ ಸುದ್ದಿ ಪಟ್ಟಿಯಲ್ಲಿ ಹಳದಿ ಮಿನುಗುವ ಸಾಲಾಗಿ ತೋರಿಸು</label>`:''}
       <div class="field" style="margin-top:8px;max-width:160px;"><label>ಕ್ರಮ ಸಂಖ್ಯೆ (Order)</label><input id="sp_order" type="number" value="${ed?(ed.order||0):(list.length+1)}"></div>
       <div class="form-actions" style="margin-top:10px;"><button class="btn btn-primary" onclick="siteSave()">💾 ಉಳಿಸಿ</button>${ed?`<button class="btn btn-outline" onclick="SITE_EDIT=null;renderSiteContent()">ರದ್ದು</button>`:''}
       <span class="small-muted" style="margin-left:8px;">ಚಿತ್ರ/PDF ಗಳಿಗೆ ಕೆಳಗಿನ "ಅಪ್‌ಲೋಡ್" ಭಾಗ ಬಳಸಿ.</span></div>
@@ -139,6 +140,7 @@ function renderSiteContent(){
         <div class="field"><label>ವಿವರಣೆ (ಐಚ್ಛಿಕ)</label><input id="spf_desc"></div>
         <div class="field"><label>ಫೈಲ್ (PDF / JPG / PNG, ಗರಿಷ್ಠ 3 MB)</label><input type="file" id="spf_file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" style="padding:6px;border:1.5px solid var(--border);border-radius:8px;width:100%;"></div>
       </div>
+      ${SITE_SEC==='notices'?`<label style="display:flex;gap:6px;align-items:center;margin-top:8px;font-weight:600;"><input type="checkbox" id="spf_hi" checked> 🟡 ಮುಖಪುಟದ ಸುದ್ದಿ ಪಟ್ಟಿಯಲ್ಲಿ ಹಳದಿ ಮಿನುಗುವ ಸಾಲಾಗಿ ತೋರಿಸು</label>`:''}
       <div class="form-actions"><button class="btn btn-primary" onclick="siteUploadFile()">📤 ಅಪ್‌ಲೋಡ್</button></div>
       ${(()=>{ const cat=SITE_SEC; const fs=(DB.downloads||[]).filter(f=>!f.deleted&&f.category===cat); return fs.length?`<div class="table-wrap" style="margin-top:10px;"><table><thead><tr><th>ಶೀರ್ಷಿಕೆ</th><th>ಫೈಲ್</th><th>ದಿನಾಂಕ</th><th>Action</th></tr></thead><tbody>${fs.slice().reverse().map(f=>`<tr><td><b>${esc(f.title)}</b><br><span class="small-muted">${esc(f.desc||'')}</span></td><td>${esc(f.fileName||'')}</td><td>${fmtDate(f.uploadedAt)}</td><td class="actions-cell"><button class="btn btn-sm btn-outline" onclick="siteOpenFile('${f.id}')">👁</button><button class="btn btn-sm btn-outline" onclick="siteDeleteFile('${f.id}')">🗑</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="small-muted" style="margin-top:8px;">ಈ ಪುಟಕ್ಕೆ ಇನ್ನೂ ಯಾವುದೇ ಫೈಲ್ ಅಪ್‌ಲೋಡ್ ಆಗಿಲ್ಲ.</p>'; })()}
     </div>
@@ -179,7 +181,7 @@ function siteSave(){
   let b=SITE_EDIT?DB.sitePageBlocks.find(x=>x.id===SITE_EDIT):null;
   if(b){ b.title=title; b.html=html; b.order=order; }
   else { b={id:uid(),section:SITE_SEC,title,html,order}; DB.sitePageBlocks.push(b); }
-  b.by=CURRENT_USER.name; b.at=todayStr();
+  b.hi=!!(document.getElementById('sp_hi')||{}).checked; b.by=CURRENT_USER.name; b.at=todayStr();
   logAudit(SITE_EDIT?'Edit':'Create','SitePage',b.id,SITE_SEC+' — '+title);
   SITE_EDIT=null;
   const done=()=>{ saveDB(); showToast('✅ ವೆಬ್‌ಸೈಟ್‌ನಲ್ಲಿ ಪ್ರಕಟಿಸಲಾಗಿದೆ'); renderSiteContent(); };
@@ -187,7 +189,7 @@ function siteSave(){
   const r=new FileReader();
   r.onload=e=>{
     if(!DB.downloads) DB.downloads=[];
-    DB.downloads.push({id:uid(),category:SITE_SEC,title:title||file.name,desc:'',fileName:file.name,fileData:e.target.result,fileType:file.type||(/\.pdf$/i.test(file.name)?'application/pdf':'image/jpeg'),uploadedBy:CURRENT_USER.name,uploadedAt:todayStr(),deleted:false});
+    DB.downloads.push({id:uid(),category:SITE_SEC,title:title||file.name,desc:'',fileName:file.name,fileData:e.target.result,fileType:file.type||(/\.pdf$/i.test(file.name)?'application/pdf':'image/jpeg'),uploadedBy:CURRENT_USER.name,uploadedAt:todayStr(),deleted:false,hi:b.hi});
     logAudit('Create','Upload',SITE_SEC,title); done();
   };
   r.readAsDataURL(file);

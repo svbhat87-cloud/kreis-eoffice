@@ -753,3 +753,6 @@ tbody tr:hover{background:var(--surface-2);}
 @media (max-width:700px){ .al-grid{grid-template-columns:1fr;} .al-head{padding:16px 18px;} #alumniFormView,#alumniPreviewView,#alumniDoneView{padding:18px;} }
 .ht-link{ color:inherit; text-decoration:underline; cursor:pointer; }
 .ht-link.ht-hi{ background:#ffd400; color:#8b0000; font-weight:700; padding:3px 10px; border-radius:6px; }
+@keyframes htBlink{0%,100%{background:#ffd400;color:#8b0000}50%{background:#fff;color:#c00000}}
+.ht-link.ht-hi{ animation:htBlink 1s steps(1,end) infinite; }
+@media (prefers-reduced-motion:reduce){ .ht-link.ht-hi{ animation:none; } }

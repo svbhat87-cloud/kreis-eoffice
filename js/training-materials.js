@@ -325,9 +325,10 @@ function homeDynamic(force){
   const sig=dl.map(f=>f.id+(f.category||'')).join(',');
   if(!force&&sig===HB_SIG) return; HB_SIG=sig;
   hbRender();
-  const notices=dl.filter(f=>f.category==='notices').slice(-5).reverse();
+  const nb=((DB&&DB.sitePageBlocks)||[]).filter(b=>b.section==='notices'&&b.title&&!(dl.some(f=>f.category==='notices'&&f.title===b.title))).map(b=>({id:'',title:b.title,uploadedAt:b.at,hi:b.hi,noFile:true}));
+  const notices=dl.filter(f=>f.category==='notices').concat(nb).slice(-5).reverse();
   const mv=document.getElementById('htMove');
-  if(mv&&notices.length) mv.innerHTML=notices.map(f=>{ const t=f.title||''; const hi=/(6\s*ನೇ|6th)/i.test(t)&&/(ಅರ್ಜಿ|application|form)/i.test(t); return `<a href="#" class="ht-link${hi?' ht-hi':''}" title="ಫೈಲ್ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ" onclick="downloadUploadedFile('${f.id}');return false;">📌 ${esc(t)}${f.uploadedAt?' ('+fmtDate(f.uploadedAt)+')':''}</a>`; }).join(' &nbsp;&nbsp;•&nbsp;&nbsp; ');
+  if(mv&&notices.length) mv.innerHTML=notices.map(f=>{ const t=f.title||''; const hi=f.hi||(/(6\s*ನೇ|6th)/i.test(t)&&/(ಅರ್ಜಿ|application|form)/i.test(t)); const act=f.noFile?"homeGo('downloads')":`downloadUploadedFile('${f.id}')`; return `<a href="#" class="ht-link${hi?' ht-hi':''}" onclick="${act};return false;">📌 ${esc(t)}${f.uploadedAt?' ('+fmtDate(f.uploadedAt)+')':''}</a>`; }).join(' &nbsp;&nbsp;•&nbsp;&nbsp; ');
   const docs=dl.filter(f=>f.category==='downloads'||f.category==='notices').slice(-6).reverse();
   const ul=document.getElementById('hcDocs');
   if(ul) ul.innerHTML=docs.length?docs.map(f=>`<li onclick="downloadUploadedFile('${f.id}')">${esc(f.title)}</li>`).join(''):'<li class="hc-empty" onclick="homeGo(\'downloads\')">ಯಾವ ಫೈಲ್ ಇಲ್ಲ — Downloads ನೋಡಿ</li>';
