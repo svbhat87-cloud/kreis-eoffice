@@ -29,9 +29,10 @@ function corsInfo(request, env) {
     'Cache-Control': 'no-store',
     'Vary': 'Origin',
   };
-  if (!list.length) headers['Access-Control-Allow-Origin'] = '*';
-  else if (origin && list.includes(origin)) headers['Access-Control-Allow-Origin'] = origin;
-  return { headers, blocked: !!(list.length && origin && !list.includes(origin)) };
+  // ALLOWED_ORIGINS ಸೆಟ್ ಆಗದಿದ್ದರೆ ಶಾಲೆಯ ಡೊಮೇನ್‌ಗಳಿಗೆ ಮಾತ್ರ ಅನುಮತಿ (ಹಿಂದೆ ಎಲ್ಲರಿಗೂ ತೆರೆದಿತ್ತು)
+  const allow = list.length ? list : ['https://mdrsshedbarieoffice.in', 'https://www.mdrsshedbarieoffice.in', 'https://svbhat87-cloud.github.io'];
+  if (origin && allow.includes(origin)) headers['Access-Control-Allow-Origin'] = origin;
+  return { headers, blocked: !!(origin && !allow.includes(origin)) };
 }
 
 function reply(obj, status, headers) {
@@ -104,6 +105,38 @@ async function hmac(env, text) {
   return b64u(await crypto.subtle.sign('HMAC', key, te.encode(text)));
 }
 async function sha256(text) { return b64u(await crypto.subtle.digest('SHA-256', te.encode(text))); }
+
+// ---------- ಸುರಕ್ಷತೆ: ಸಿಬ್ಬಂದಿ ಪಟ್ಟಿ ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ hash ----------
+// ಈ ಹೆಸರುಗಳಿಗೆ ಮಾತ್ರ ಲಾಗಿನ್ ಸಾಧ್ಯ (js/core.js ನ STAFF ಪಟ್ಟಿಯಂತೆ). ಹೊಸ ಸಿಬ್ಬಂದಿ ಸೇರಿಸಿದರೆ ಇಲ್ಲಿಯೂ ಸೇರಿಸಿ,
+// ಅಥವಾ Cloudflare ನಲ್ಲಿ EXTRA_STAFF ವೇರಿಯಬಲ್‌ಗೆ (ಅಲ್ಪವಿರಾಮದಿಂದ ಬೇರ್ಪಡಿಸಿ) ಹೆಸರು ಸೇರಿಸಿ.
+const STAFF_NAMES = ['Nagaraj Heddarimane', 'Subrahmanya', 'Nagendra Nagesh Naik', 'Pallavi D M', 'Praveen Naik', 'Gururaj Irappa Naik',
+  'Santoshakumar', 'Gajanan Naik', 'Aruj Naik', 'Madevi Naik', 'Laxmi Sukru Harikantra', 'Revati Moger'];
+function isKnownStaff(env, name) {
+  if (STAFF_NAMES.includes(name)) return true;
+  return (env.EXTRA_STAFF || '').split(',').map(x => x.trim()).filter(Boolean).includes(name);
+}
+function safeEq(a, b) {
+  a = String(a); b = String(b);
+  if (a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+const PW_PREFIX = 'h1$';
+async function hashPw(env, pw, salt) {
+  salt = salt || b64u(crypto.getRandomValues(new Uint8Array(12)));
+  return PW_PREFIX + salt + '$' + await hmac(env, 'pw:' + salt + ':' + pw);
+}
+async function checkPw(env, stored, pw) {
+  if (typeof stored !== 'string' || !stored) return false;
+  if (stored.startsWith(PW_PREFIX)) {
+    const parts = stored.split('$');
+    if (parts.length !== 3) return false;
+    return safeEq(await hashPw(env, pw, parts[1]), stored);
+  }
+  return safeEq(stored, pw); // ಹಳೆಯ (hash ಆಗದ) ಪಾಸ್‌ವರ್ಡ್ — ಯಶಸ್ವಿ ಲಾಗಿನ್ ನಂತರ ತಾನಾಗಿ hash ಆಗುತ್ತದೆ
+}
+const isHashedPw = (v) => typeof v === 'string' && v.startsWith(PW_PREFIX);
 async function signToken(env, obj) { const p = b64uText(JSON.stringify(obj)); return p + '.' + await hmac(env, p); }
 async function readToken(env, tok) {
   if (typeof tok !== 'string' || tok.indexOf('.') < 1) return null;
@@ -196,16 +229,27 @@ async function sessionRoute(request, url, env, H, path) {
     const cnt = async (q, ...a) => ((await env.DB.prepare(q).bind(...a).first()) || {}).n || 0;
     if (await cnt('SELECT COUNT(*) AS n FROM login_log WHERE name = ? AND ts > ? AND ok = 0', name, t - 900) >= 10)
       return reply({ ok: false, error: 'ಹೆಚ್ಚು ತಪ್ಪು ಪ್ರಯತ್ನಗಳು. 15 ನಿಮಿಷ ಕಾಯಿರಿ', code: 'locked' }, 429, H);
+    // ಒಂದು IP ಯಿಂದ ಹೆಚ್ಚು ತಪ್ಪು ಪ್ರಯತ್ನ ತಡೆ (ಬೇರೆ ಬೇರೆ ಹೆಸರು ಪ್ರಯತ್ನಿಸುವ ದಾಳಿ)
+    if (await cnt('SELECT COUNT(*) AS n FROM login_log WHERE ip = ? AND ts > ? AND ok = 0', ip, t - 900) >= 30)
+      return reply({ ok: false, error: 'ಹೆಚ್ಚು ತಪ್ಪು ಪ್ರಯತ್ನಗಳು. 15 ನಿಮಿಷ ಕಾಯಿರಿ', code: 'locked' }, 429, H);
     const got = await getData(env, id);
-    let parsed = null, rec = null;
+    let parsed = null, rec = null, okPass = false, upgrade = false;
     if (got) { try { parsed = JSON.parse(got.text); rec = (parsed.users && parsed.users[name]) || null; } catch (e) {} }
-    // ಈ ಬಳಕೆದಾರರಿಗೆ D1ನಲ್ಲಿ ಇನ್ನೂ ಯಾವುದೇ ದಾಖಲೆ ಇಲ್ಲದಿದ್ದರೆ (ಹೊಸ ಸಿಬ್ಬಂದಿ / ಇನ್ನೂ ಸಿಂಕ್ ಆಗಿಲ್ಲ) ಡೀಫಾಲ್ಟ್ 1234 ಅನ್ನು ಒಪ್ಪಿಕೊಂಡು ಈಗಲೇ ದಾಖಲೆ ಸೃಷ್ಟಿಸಿ
-    let okPass = !!(rec && typeof rec.password === 'string' && rec.password === pass);
-    if (!rec && pass === '1234' && parsed) {
-      if (!parsed.users) parsed.users = {};
-      parsed.users[name] = { password: '1234', mustChange: true };
-      await putData(env, id, JSON.stringify(parsed), new Date().toISOString());
-      okPass = true;
+    // ಸಿಬ್ಬಂದಿ ಪಟ್ಟಿಯಲ್ಲಿ ಇಲ್ಲದ ಹೆಸರಿಗೆ ಯಾವುದೇ ಸಂದರ್ಭದಲ್ಲೂ ಲಾಗಿನ್ ಇಲ್ಲ
+    if (isKnownStaff(env, name) && parsed) {
+      if (rec && typeof rec.password === 'string') {
+        okPass = await checkPw(env, rec.password, pass);
+        upgrade = okPass && !isHashedPw(rec.password);
+      } else if (!rec && pass === '1234') {
+        // ಪಟ್ಟಿಯಲ್ಲಿರುವ ಸಿಬ್ಬಂದಿಗೆ ಮಾತ್ರ ಇನ್ನೂ ಸಿಂಕ್ ಆಗದ ಡೀಫಾಲ್ಟ್ ಖಾತೆ ಸೃಷ್ಟಿ
+        okPass = true; upgrade = true;
+        rec = { mustChange: true };
+      }
+      if (upgrade) {
+        if (!parsed.users) parsed.users = {};
+        parsed.users[name] = Object.assign({}, rec, { password: await hashPw(env, pass) });
+        await putData(env, id, JSON.stringify(parsed), new Date().toISOString());
+      }
     }
     await env.DB.prepare('INSERT INTO login_log (day, name, ip, ts, ok) VALUES (?, ?, ?, ?, ?)').bind(day, name, ip, t, okPass ? 1 : 0).run();
     if (!okPass) return reply({ ok: false, error: 'ಪಾಸ್‌ವರ್ಡ್ ತಪ್ಪಾಗಿದೆ', code: 'bad_password' }, 401, H);
@@ -228,8 +272,9 @@ async function sessionRoute(request, url, env, H, path) {
     let parsed; try { parsed = JSON.parse(got.text); } catch (e) { return reply({ ok: false, error: 'data error' }, 500, H); }
     if (!parsed.users) parsed.users = {};
     const rec = parsed.users[name] || {};
-    if (rec.password !== oldP) return reply({ ok: false, error: 'ಹಳೆಯ ಪಾಸ್‌ವರ್ಡ್ ತಪ್ಪಾಗಿದೆ', code: 'bad_old' }, 401, H);
-    parsed.users[name] = Object.assign({}, rec, { password: newP, mustChange: false });
+    if (!(await checkPw(env, rec.password, oldP))) return reply({ ok: false, error: 'ಹಳೆಯ ಪಾಸ್‌ವರ್ಡ್ ತಪ್ಪಾಗಿದೆ', code: 'bad_old' }, 401, H);
+    if (newP.length < 4 || newP === '1234') return reply({ ok: false, error: 'ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ಕನಿಷ್ಠ 4 ಅಕ್ಷರ ಇರಬೇಕು ಮತ್ತು 1234 ಆಗಿರಬಾರದು', code: 'weak_password' }, 400, H);
+    parsed.users[name] = Object.assign({}, rec, { password: await hashPw(env, newP), mustChange: false });
     const updatedAt = new Date().toISOString();
     await putData(env, id, JSON.stringify(parsed), updatedAt);
     return reply({ ok: true, updated_at: updatedAt }, 200, H);
@@ -251,7 +296,7 @@ async function sessionRoute(request, url, env, H, path) {
     let parsed; try { parsed = JSON.parse(got.text); } catch (e) { return reply({ ok: false, error: 'data error' }, 500, H); }
     if (!parsed.users) parsed.users = {};
     const rec = parsed.users[targetName] || {};
-    parsed.users[targetName] = Object.assign({}, rec, { password: newP, mustChange: true, resetBy: s.n, resetAt: new Date().toISOString() });
+    parsed.users[targetName] = Object.assign({}, rec, { password: await hashPw(env, newP), mustChange: true, resetBy: s.n, resetAt: new Date().toISOString() });
     const updatedAt = new Date().toISOString();
     await putData(env, id, JSON.stringify(parsed), updatedAt);
     return reply({ ok: true, updated_at: updatedAt }, 200, H);
@@ -869,6 +914,7 @@ export default {
             if (!isVisitorCounter && !(await isAuthed(request, url, env))) return reply({ error: 'login required' }, 401, H);
           }
           let text = await request.text();
+          if (path === '/api/put' && /_v[ud]_/.test(id) && text.length > 300) return reply({ error: 'value too large' }, 413, H);
           if (text.length > MAX_CHARS) return reply({ error: 'value too large' }, 413, H);
           const first = text.trimStart()[0];
           if (first !== '{' && first !== '[') return reply({ error: 'body must be JSON' }, 400, H);
@@ -891,8 +937,15 @@ export default {
                       delete incoming.users[name].password;
                     }
                   });
-                  text = JSON.stringify(incoming);
                 }
+                // ಹೊಸದಾಗಿ ಬಂದ hash ಆಗದ ಪಾಸ್‌ವರ್ಡ್‌ಗಳನ್ನು ಸಂಗ್ರಹಿಸುವ ಮೊದಲು hash ಮಾಡಿ
+                for (const name of Object.keys(incoming.users)) {
+                  const u = incoming.users[name];
+                  if (u && typeof u.password === 'string' && u.password && u.password !== '********' && !isHashedPw(u.password)) {
+                    u.password = await hashPw(env, u.password);
+                  }
+                }
+                text = JSON.stringify(incoming);
               }
             } catch (e) { /* if the blob isn't parseable JSON here, fall through and let the normal flow handle/reject it */ }
           }
@@ -903,6 +956,13 @@ export default {
         if (path === '/api/delete') {
           if (!ID_RE.test(id)) return reply({ error: 'bad id' }, 400, H);
           if (!(await isAuthed(request, url, env))) return reply({ error: 'login required' }, 401, H);
+          if (id === MAIN_ID) return reply({ error: 'main data cannot be deleted' }, 403, H);
+          if (!isAdmin(request, url, env)) {
+            const dtok = (request.headers.get('Authorization') || '').slice(7);
+            const ds = await readToken(env, dtok);
+            const resetters = (env.RESET_ADMINS || 'Subrahmanya,Nagaraj Heddarimane').split(',').map(x => x.trim());
+            if (!ds || !resetters.includes(ds.n)) return reply({ error: 'FDA / ಪ್ರಾಂಶುಪಾಲರಿಗೆ ಮಾತ್ರ ಅನುಮತಿ', code: 'forbidden' }, 403, H);
+          }
           await env.DB.batch([
             env.DB.prepare('DELETE FROM chunks WHERE id = ?').bind(id),
             env.DB.prepare('DELETE FROM meta WHERE id = ?').bind(id),
