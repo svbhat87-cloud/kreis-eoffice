@@ -238,6 +238,7 @@ function renderFDAUploads(){
     </div>
 
     <div class="panel"><h3>📋 ಅಪ್‌ಲೋಡ್ ಆದ ಫೈಲ್‌ಗಳು (${activeUploads.length})</h3>
+      <div class="small-muted" style="margin-bottom:8px;">📸 Home Page ಗ್ಯಾಲರಿ/ಬ್ಯಾನರ್ ಫೋಟೋ ಲೋಡ್ ಆಗಲು ನಿಧಾನವಾಗಿದ್ದರೆ, ಈಗಾಗಲೇ ಅಪ್‌ಲೋಡ್ ಆಗಿರುವ ಫೋಟೋಗಳನ್ನು ಕಡಿಮೆ ಗಾತ್ರಕ್ಕೆ ಪರಿವರ್ತಿಸಿ: <button class="btn btn-sm btn-gold" onclick="recompressGalleryPhotos()">⚡ ಗ್ಯಾಲರಿ ಫೋಟೋ ಕಂಪ್ರೆಸ್ ಮಾಡಿ</button> (ಹೊಸ ಅಪ್‌ಲೋಡ್‌ಗಳು ಇನ್ನು ಮುಂದೆ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಕಂಪ್ರೆಸ್ ಆಗುತ್ತವೆ)</div>
       <div class="table-wrap"><table><thead><tr>
         <th>ವಿಭಾಗ</th><th>ಶೀರ್ಷಿಕೆ</th><th>ಫೈಲ್ ಹೆಸರು</th><th>ದಿನಾಂಕ</th><th>Action</th>
       </tr></thead>
@@ -275,6 +276,21 @@ function renderFDAUploads(){
     </div>`;
 }
 
+/* ಚಿತ್ರವನ್ನು ಕಿರಿದಾಗಿಸಿ/ಕಂಪ್ರೆಸ್ ಮಾಡಿ (JPEG) — ಗ್ಯಾಲರಿ/ಬ್ಯಾನರ್ ಫೋಟೋ ವೇಗವಾಗಿ ಲೋಡ್ ಆಗಲು, DB ಗಾತ್ರ ಕಡಿಮೆ ಇರಲು */
+function compressImageDataUrl(dataUrl, maxDim, quality){
+  return new Promise((resolve)=>{
+    const img=new Image();
+    img.onload=()=>{
+      let w=img.width, h=img.height;
+      if(w>maxDim||h>maxDim){ const r=Math.min(maxDim/w,maxDim/h); w=Math.round(w*r); h=Math.round(h*r); }
+      const cnv=document.createElement('canvas'); cnv.width=w; cnv.height=h;
+      const ctx=cnv.getContext('2d'); ctx.drawImage(img,0,0,w,h);
+      try{ resolve(cnv.toDataURL('image/jpeg', quality)); }catch(e){ resolve(dataUrl); }
+    };
+    img.onerror=()=>resolve(dataUrl);
+    img.src=dataUrl;
+  });
+}
 function saveUpload(){
   const cat = document.getElementById('up_cat').value;
   const title = document.getElementById('up_title').value.trim();
@@ -282,12 +298,19 @@ function saveUpload(){
   const fileEl = document.getElementById('up_file');
   if(!title||!fileEl.files[0]){ showToast('⚠ ಶೀರ್ಷಿಕೆ ಮತ್ತು ಫೈಲ್ ಅಗತ್ಯ'); return; }
   const file = fileEl.files[0];
+  const isImg = /^image\//.test(file.type||'') || /\.(jpe?g|png|webp|gif|bmp)$/i.test(file.name||'');
   const reader = new FileReader();
-  reader.onload = e=>{
+  reader.onload = async e=>{
+    let data=e.target.result, type=file.type;
+    if(isImg){
+      showToast('⏳ ಚಿತ್ರ ಕಡಿಮೆ ಗಾತ್ರಕ್ಕೆ ಪರಿವರ್ತಿಸುತ್ತಿದ್ದೇವೆ...');
+      const compressed=await compressImageDataUrl(data, cat==='gallery'?1280:1600, 0.72);
+      if(compressed){ data=compressed; type='image/jpeg'; }
+    }
     if(!DB.downloads) DB.downloads=[];
     DB.downloads.push({
       id:uid(), category:cat, title, desc, fileName:file.name,
-      fileData:e.target.result, fileType:file.type,
+      fileData:data, fileType:type,
       uploadedBy:CURRENT_USER.name, uploadedAt:todayStr(), deleted:false
     });
     logAudit('Create','Upload',cat,title);
@@ -333,14 +356,36 @@ function editUploadMeta(id){
 function replaceUploadFile(id, inputEl){
   const file=inputEl.files[0]; if(!file) return;
   const f=(DB.downloads||[]).find(x=>x.id===id); if(!f) return;
+  const isImg = /^image\//.test(file.type||'') || /\.(jpe?g|png|webp|gif|bmp)$/i.test(file.name||'');
   const reader=new FileReader();
-  reader.onload=e=>{
-    f.fileData=e.target.result; f.fileName=file.name; f.fileType=file.type;
+  reader.onload=async e=>{
+    let data=e.target.result, type=file.type;
+    if(isImg){
+      const compressed=await compressImageDataUrl(data, f.category==='gallery'?1280:1600, 0.72);
+      if(compressed){ data=compressed; type='image/jpeg'; }
+    }
+    f.fileData=data; f.fileName=file.name; f.fileType=type;
     f.uploadedAt=todayStr(); f.uploadedBy=CURRENT_USER.name;
     logAudit('Edit','Upload',id,'File replaced: '+f.title);
     saveDB(); showToast('🔄 ಫೈಲ್ Replace ಆಗಿದೆ'); navigate('fdauploads');
   };
   reader.readAsDataURL(file);
+}
+
+/* ಈಗಾಗಲೇ ಅಪ್‌ಲೋಡ್ ಆಗಿರುವ ಗ್ಯಾಲರಿ ಫೋಟೋಗಳನ್ನು ಕಡಿಮೆ ಗಾತ್ರಕ್ಕೆ ಪರಿವರ್ತಿಸಿ (ಒಮ್ಮೆ ಒತ್ತಿದರೆ ಎಲ್ಲಾ ಗ್ಯಾಲರಿ ಫೋಟೋಗಳೂ ಕಂಪ್ರೆಸ್ ಆಗುತ್ತವೆ) */
+async function recompressGalleryPhotos(){
+  const imgs=(DB.downloads||[]).filter(f=>!f.deleted&&f.category==='gallery'&&f.fileData&&/^data:image\//.test(f.fileData));
+  if(!imgs.length){ showToast('ℹ ಗ್ಯಾಲರಿಯಲ್ಲಿ ಫೋಟೋಗಳಿಲ್ಲ'); return; }
+  if(!confirm(imgs.length+' ಗ್ಯಾಲರಿ ಫೋಟೋಗಳನ್ನು ಕಡಿಮೆ ಗಾತ್ರಕ್ಕೆ ಪರಿವರ್ತಿಸಬೇಕೇ? (ಗುಣಮಟ್ಟ ಸ್ವಲ್ಪ ಕಡಿಮೆ ಆಗಬಹುದು, ಆದರೆ ವೇಗವಾಗಿ ಲೋಡ್ ಆಗುತ್ತದೆ)')) return;
+  let n=0;
+  for(const f of imgs){
+    showToast('⏳ '+(++n)+'/'+imgs.length+' ಪರಿವರ್ತಿಸುತ್ತಿದ್ದೇವೆ...');
+    const compressed=await compressImageDataUrl(f.fileData, 1280, 0.72);
+    if(compressed) { f.fileData=compressed; f.fileType='image/jpeg'; }
+  }
+  saveDB();
+  showToast('✅ '+imgs.length+' ಫೋಟೋಗಳು ಕಡಿಮೆ ಗಾತ್ರಕ್ಕೆ ಪರಿವರ್ತಿತವಾಗಿವೆ');
+  navigate('fdauploads');
 }
 
 function renderELUpdate(){

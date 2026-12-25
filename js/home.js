@@ -38,7 +38,7 @@ function homeNav(section,el){
     html=`<div class="placeholder-panel"><div class="panel"><h3>📸 ಫೋಟೋ ಗ್ಯಾಲರಿ</h3>
       ${imgs.length?`<div class="gal-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;">
         ${imgs.map(f=>`<div style="border-radius:8px;overflow:hidden;border:1px solid var(--border);">
-          <img class="gal-img" src="${f.fileData}" style="width:100%;height:160px;object-fit:cover;" alt="${esc(f.title)}">
+          <img class="gal-img" src="${f.fileData}" loading="lazy" decoding="async" style="width:100%;height:160px;object-fit:cover;" alt="${esc(f.title)}">
           <div style="padding:8px;font-size:12px;font-weight:700;">${esc(f.title)}</div>
         </div>`).join('')}
       </div>`:
